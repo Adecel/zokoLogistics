@@ -16,7 +16,7 @@ import { useAuth } from '../../lib/auth';
 import { useCatalog } from '../../lib/catalog';
 import { formatPhone, phoneDigits } from '../../lib/phone';
 import { citiesOf, fetchRideQuote, requestRideEstimate, useRideZones, type RideQuote } from '../../lib/rides';
-import { useSettings, type Settings } from '../../lib/settings';
+import { cashEnabled, useSettings, type Settings } from '../../lib/settings';
 import { supabase } from '../../lib/supabase';
 
 type Field = 'from' | 'to' | 'pickup' | 'phone' | 'vehicle' | 'form';
@@ -167,8 +167,8 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
       <View style={styles.intro}>
         <Ionicons name="flash" size={18} color={Colors.primary} />
         <Text style={styles.introText}>
-          Un véhicule avec chauffeur, tout de suite. Prix fixe selon le quartier de départ et d’arrivée, payé au chauffeur à
-          l’arrivée.
+          Un véhicule avec chauffeur, tout de suite. Prix fixe selon le quartier de départ et d’arrivée,
+          {cashEnabled(settings) ? ' payé au chauffeur à l’arrivée.' : ' payé dans l’application (Mobile Money, virement).'}
         </Text>
       </View>
 
@@ -288,7 +288,7 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
       {errors.form ? <Text style={styles.formError}>{errors.form}</Text> : null}
 
       <View style={styles.summary}>
-        <Text style={styles.muted}>À payer au chauffeur</Text>
+        <Text style={styles.muted}>{cashEnabled(settings) ? 'À payer au chauffeur' : 'Prix de la course'}</Text>
         <Text style={styles.summaryPrice}>
           {chosen ? `${chosen.is_estimate ? '≈ ' : ''}${formatPrice(chosen.price, settings.currency_label)}` : '—'}
         </Text>

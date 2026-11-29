@@ -63,7 +63,7 @@ function terms(settings?: Settings): LegalDoc {
           'Le prix affiché au moment de la réservation est celui que vous payez, même si nos tarifs changent ensuite.',
           'Tout dépassement de la durée réservée entame une nouvelle tranche horaire, qui est facturée.',
           'Les conditions affichées au moment de la réservation (pièce d’identité, contrat, etc.) font partie de ces conditions.',
-          'Course immédiate : le prix est fixe selon la zone de départ et la zone d’arrivée choisies, et se paie au chauffeur à l’arrivée. Un trajet hors de ces zones peut être facturé en plus, après accord avec vous. L’annulation est gratuite tant que la course n’a pas commencé.',
+          'Course immédiate : le prix est fixe selon la zone de départ et la zone d’arrivée choisies, et se paie selon les moyens proposés dans l’application. Un trajet hors de ces zones peut être facturé en plus, après accord avec vous. L’annulation est gratuite tant que la course n’a pas commencé.',
         ],
       },
       {

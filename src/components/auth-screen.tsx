@@ -29,7 +29,7 @@ export function AuthScreen({ title, subtitle, children }: Props) {
             </Pressable>
 
             <View style={styles.header}>
-              <ZokoLogo size={40} />
+              <ZokoLogo size={48} centerOnText />
               <Text style={styles.title}>{title}</Text>
               <Text style={styles.subtitle}>{subtitle}</Text>
             </View>
