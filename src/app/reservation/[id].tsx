@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState, type ComponentProps } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LoadError, Loading } from '../../components/load-state';
 import { VehicleImage } from '../../components/vehicle-image';
@@ -10,6 +10,8 @@ import { businessToday, formatBusinessDateTime, offsetMinutes } from '../../cons
 import { formatPrice } from '../../constants/vehicles';
 import { Colors, Fonts, Radius, Spacing } from '../../constants/zoko';
 import { useCatalog } from '../../lib/catalog';
+import { LiveTracking } from '../../components/live-tracking';
+import { trackingUrl, useTracking } from '../../lib/tracking';
 import { useSettings, type Settings } from '../../lib/settings';
 import { supabase } from '../../lib/supabase';
 
@@ -49,6 +51,8 @@ type Reservation = {
   from_zone_name: string | null;
   to_zone_name: string | null;
   ride_minutes: number | null;
+  price_is_estimate: boolean;
+  estimate_distance_km: number | null;
   driven_by_owner: boolean;
   owner_contact: { name: string; phone: string | null } | null;
 };
@@ -67,7 +71,7 @@ const RESERVATION_FIELDS =
   'id, reference, status, start_at, end_at, duration_hours, pickup_address, dropoff_address, contact_phone, model_id, model_name, ' +
   'promotion_code, discount_amount, amount_due, amount_paid, amount_refunded, balance, created_at, confirmed_at, cancelled_at, ' +
   'cancellation_reason, actual_start_at, actual_end_at, with_driver, driver_name, driver_phone, client_license_number, ' +
-  'kind, from_zone_name, to_zone_name, ride_minutes, driven_by_owner, owner_contact';
+  'kind, from_zone_name, to_zone_name, ride_minutes, driven_by_owner, owner_contact, price_is_estimate, estimate_distance_km';
 
 export default function ReservationStatusScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -444,6 +448,11 @@ function StatusView({
           )}
         </View>
 
+        {/* Live tracking (with a driver, once confirmed) */}
+        {r.with_driver && (r.status === 'confirmed' || r.status === 'in_progress') && (
+          <LiveSection reservationId={r.id} settings={settings} />
+        )}
+
         {/* Progress */}
         {!stopped && (
           <View style={styles.card}>
@@ -471,7 +480,13 @@ function StatusView({
           {r.discount_amount > 0 && (
             <MoneyRow label={`Réduction${r.promotion_code ? ` (${r.promotion_code})` : ''}`} value={`- ${formatPrice(r.discount_amount, currency)}`} />
           )}
-          <MoneyRow label="Montant total" value={formatPrice(r.amount_due, currency)} />
+          <MoneyRow label={r.price_is_estimate ? 'Montant estimé' : 'Montant total'} value={formatPrice(r.amount_due, currency)} />
+          {r.price_is_estimate && !stopped ? (
+            <Text style={styles.muted}>
+              Prix estimé{r.estimate_distance_km ? ` pour environ ${Number(r.estimate_distance_km).toLocaleString('fr-FR')} km` : ''}. Un agent le confirme
+              avant le départ ; vous verrez ici le prix définitif.
+            </Text>
+          ) : null}
           <MoneyRow label="Payé (vérifié)" value={formatPrice(r.amount_paid, currency)} />
           {r.amount_refunded > 0 && <MoneyRow label="Remboursé" value={formatPrice(r.amount_refunded, currency)} />}
           <View style={styles.divider} />
@@ -545,6 +560,42 @@ function StatusView({
         </View>
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+// Live position of the vehicle + link the client can send to a relative
+function LiveSection({ reservationId, settings }: { reservationId: string; settings: Settings }) {
+  const [token, setToken] = useState<string | null>(null);
+  const { tracking, now } = useTracking(token);
+
+  useFocusEffect(
+    useCallback(() => {
+      supabase
+        .from('reservations')
+        .select('tracking_token')
+        .eq('id', reservationId)
+        .maybeSingle()
+        .then(({ data }) => setToken((data as { tracking_token: string } | null)?.tracking_token ?? null));
+    }, [reservationId]),
+  );
+
+  async function share() {
+    if (!token) return;
+    const url = trackingUrl(settings, token);
+    await Share.share({ message: `Suivez ma course Zoko en direct : ${url}`, url });
+  }
+
+  return (
+    <View style={styles.card}>
+      <Text style={styles.cardTitle}>Suivi en direct</Text>
+      {tracking ? (
+        <LiveTracking tracking={tracking} now={now} />
+      ) : (
+        <Text style={styles.muted}>La position du véhicule s’affichera ici dès que le chauffeur partage son trajet.</Text>
+      )}
+      <ZokoButton title="Partager le suivi avec un proche" variant="outline" onPress={share} disabled={!token} />
+      <Text style={styles.muted}>Le lien permet de suivre le véhicule sans compte, jusqu’à peu après la fin de la course.</Text>
+    </View>
   );
 }
 

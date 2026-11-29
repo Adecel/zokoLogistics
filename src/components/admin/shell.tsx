@@ -3,6 +3,7 @@ import { router, usePathname, type Href } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Colors, Fonts, Radius, Spacing } from '../../constants/zoko';
 import { can, ROLE_LABELS, type Permission } from '../../lib/admin/roles';
 import { useAuth } from '../../lib/auth';
@@ -10,21 +11,45 @@ import { ZokoLogo } from '../zoko-logo';
 import { Avatar, Empty, useIsWide, type IconName } from './ui';
 
 type NavItem = { href: string; label: string; icon: IconName; permission: Permission };
+type NavGroup = { title: string; items: NavItem[] };
 
-export const NAV: NavItem[] = [
-  { href: '/admin', label: 'Tableau de bord', icon: 'grid-outline', permission: 'dashboard' },
-  { href: '/admin/reservations', label: 'Réservations', icon: 'calendar-outline', permission: 'reservations' },
-  { href: '/admin/payments', label: 'Paiements', icon: 'wallet-outline', permission: 'payments' },
-  { href: '/admin/vehicles', label: 'Véhicules', icon: 'car-sport-outline', permission: 'fleet' },
-  { href: '/admin/rides', label: 'Courses', icon: 'navigate-outline', permission: 'rides' },
-  { href: '/admin/drivers', label: 'Chauffeurs', icon: 'id-card-outline', permission: 'drivers' },
-  { href: '/admin/partners', label: 'Partenaires', icon: 'people-circle-outline', permission: 'partners' },
-  { href: '/admin/clients', label: 'Clients', icon: 'people-outline', permission: 'clients' },
-  { href: '/admin/promotions', label: 'Promotions', icon: 'pricetag-outline', permission: 'promotions' },
-  { href: '/admin/reports', label: 'Rapports', icon: 'bar-chart-outline', permission: 'reports' },
-  { href: '/admin/team', label: 'Équipe', icon: 'shield-checkmark-outline', permission: 'team' },
-  { href: '/admin/settings', label: 'Paramètres', icon: 'settings-outline', permission: 'settings' },
+// Menu grouped by theme; each role only sees the pages it is allowed to open
+export const NAV_GROUPS: NavGroup[] = [
+  {
+    title: 'Activité',
+    items: [
+      { href: '/admin', label: 'Tableau de bord', icon: 'grid-outline', permission: 'dashboard' },
+      { href: '/admin/reservations', label: 'Réservations', icon: 'calendar-outline', permission: 'reservations' },
+      { href: '/admin/payments', label: 'Paiements', icon: 'wallet-outline', permission: 'payments' },
+      { href: '/admin/rides', label: 'Courses', icon: 'navigate-outline', permission: 'rides' },
+    ],
+  },
+  {
+    title: 'Flotte',
+    items: [
+      { href: '/admin/vehicles', label: 'Véhicules', icon: 'car-sport-outline', permission: 'fleet' },
+      { href: '/admin/drivers', label: 'Chauffeurs', icon: 'id-card-outline', permission: 'drivers' },
+      { href: '/admin/partners', label: 'Partenaires', icon: 'people-circle-outline', permission: 'partners' },
+    ],
+  },
+  {
+    title: 'Clients et ventes',
+    items: [
+      { href: '/admin/clients', label: 'Clients', icon: 'people-outline', permission: 'clients' },
+      { href: '/admin/promotions', label: 'Promotions', icon: 'pricetag-outline', permission: 'promotions' },
+      { href: '/admin/reports', label: 'Rapports', icon: 'bar-chart-outline', permission: 'reports' },
+    ],
+  },
+  {
+    title: 'Administration',
+    items: [
+      { href: '/admin/team', label: 'Équipe', icon: 'shield-checkmark-outline', permission: 'team' },
+      { href: '/admin/settings', label: 'Paramètres', icon: 'settings-outline', permission: 'settings' },
+    ],
+  },
 ];
+
+export const NAV: NavItem[] = NAV_GROUPS.flatMap((g) => g.items);
 
 function isActive(pathname: string, href: string) {
   return href === '/admin' ? pathname === '/admin' || pathname === '/admin/' : pathname.startsWith(href);
@@ -42,80 +67,109 @@ export function AdminShell({ children }: { children: ReactNode }) {
         <View style={styles.sidebar}>
           <SidebarContent pathname={pathname} />
         </View>
-        <View style={styles.flex1}>{children}</View>
+        <View style={styles.page}>{children}</View>
       </View>
     );
   }
 
   return (
-    <SafeAreaView style={styles.flex1} edges={['top']}>
+    <SafeAreaView style={styles.page} edges={['top']}>
       <View style={styles.topbar}>
         <Pressable onPress={() => setMenuOpen(true)} hitSlop={10} accessibilityLabel="Ouvrir le menu" style={styles.menuButton}>
-          <Ionicons name="menu" size={24} color={Colors.navy} />
+          <Ionicons name="menu" size={22} color={Colors.navy} />
         </Pressable>
-        <Text style={styles.topTitle} numberOfLines={1}>
-          {current?.label ?? 'Zoko'}
-        </Text>
-        <ZokoLogo size={22} />
+        <View style={styles.fill}>
+          <Text style={styles.topTitle} numberOfLines={1}>
+            {current?.label ?? 'Zoko'}
+          </Text>
+        </View>
+        <ZokoLogo size={20} variant="mark" />
       </View>
-      <View style={styles.flex1}>{children}</View>
-      <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
+      <View style={styles.page}>{children}</View>
+      <Modal visible={menuOpen} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setMenuOpen(false)}>
         <View style={styles.drawerWrap}>
-          <SafeAreaView style={styles.drawer} edges={['top', 'bottom']}>
-            <SidebarContent pathname={pathname} onNavigate={() => setMenuOpen(false)} />
-          </SafeAreaView>
-          <Pressable style={styles.flex1} onPress={() => setMenuOpen(false)} accessibilityLabel="Fermer le menu" />
+          <View style={styles.drawer}>
+            <SidebarContent pathname={pathname} onNavigate={() => setMenuOpen(false)} onClose={() => setMenuOpen(false)} />
+          </View>
+          <Pressable style={styles.fill} onPress={() => setMenuOpen(false)} accessibilityLabel="Fermer le menu" />
         </View>
       </Modal>
     </SafeAreaView>
   );
 }
 
-function SidebarContent({ pathname, onNavigate }: { pathname: string; onNavigate?: () => void }) {
+function SidebarContent({ pathname, onNavigate, onClose }: { pathname: string; onNavigate?: () => void; onClose?: () => void }) {
   const { profile, signOut } = useAuth();
-  const items = NAV.filter((n) => can(profile?.role, n.permission));
+  const groups = NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((n) => can(profile?.role, n.permission)) })).filter(
+    (g) => g.items.length > 0,
+  );
 
   return (
-    <View style={styles.flex1}>
-      <View style={styles.brand}>
-        <ZokoLogo size={30} color={Colors.white} />
-        <Text style={styles.brandTag}>Tableau de bord</Text>
-      </View>
-      <ScrollView contentContainerStyle={styles.nav}>
-        {items.map((item) => {
-          const active = isActive(pathname, item.href);
-          return (
-            <Pressable
-              key={item.href}
-              onPress={() => {
-                onNavigate?.();
-                router.navigate(item.href as Href);
-              }}
-              style={({ hovered }: { hovered?: boolean }) => [
-                styles.navItem,
-                hovered && !active && { backgroundColor: 'rgba(255,255,255,0.06)' },
-                active && styles.navItemActive,
-              ]}
-            >
-              <Ionicons name={item.icon} size={19} color={active ? Colors.white : '#9FB3CC'} />
-              <Text style={[styles.navText, active && { color: Colors.white }]}>{item.label}</Text>
+    <LinearGradient colors={[Colors.navy, '#103B6B']} style={styles.fill}>
+      <SafeAreaView style={styles.fill} edges={onClose ? ['top', 'bottom'] : []}>
+        <View style={styles.brand}>
+          <View style={styles.fill}>
+            <ZokoLogo size={26} color={Colors.white} />
+            <View style={styles.brandPill}>
+              <Text style={styles.brandPillText}>Espace équipe</Text>
+            </View>
+          </View>
+          {onClose && (
+            <Pressable onPress={onClose} hitSlop={10} accessibilityLabel="Fermer le menu" style={styles.closeButton}>
+              <Ionicons name="close" size={20} color={Colors.white} />
             </Pressable>
-          );
-        })}
-      </ScrollView>
-      <View style={styles.user}>
-        <Avatar name={profile?.full_name ?? '?'} size={36} />
-        <View style={styles.flex1}>
-          <Text style={styles.userName} numberOfLines={1}>
-            {profile?.full_name}
-          </Text>
-          <Text style={styles.userRole}>{profile ? ROLE_LABELS[profile.role] : ''}</Text>
+          )}
         </View>
-        <Pressable onPress={signOut} hitSlop={8} accessibilityLabel="Se déconnecter">
-          <Ionicons name="log-out-outline" size={22} color="#9FB3CC" />
-        </Pressable>
-      </View>
-    </View>
+
+        <ScrollView style={styles.fill} contentContainerStyle={styles.nav} showsVerticalScrollIndicator={false}>
+          {groups.map((group) => (
+            <View key={group.title} style={styles.group}>
+              <Text style={styles.groupTitle}>{group.title}</Text>
+              {group.items.map((item) => {
+                const active = isActive(pathname, item.href);
+                return (
+                  <Pressable
+                    key={item.href}
+                    onPress={() => {
+                      onNavigate?.();
+                      router.navigate(item.href as Href);
+                    }}
+                    accessibilityRole="link"
+                    accessibilityState={{ selected: active }}
+                    style={({ hovered, pressed }: { hovered?: boolean; pressed: boolean }) => [
+                      styles.navItem,
+                      (hovered || pressed) && !active && styles.navItemHover,
+                      active && styles.navItemActive,
+                    ]}
+                  >
+                    {active && <View style={styles.activeBar} />}
+                    <View style={[styles.navIcon, active && styles.navIconActive]}>
+                      <Ionicons name={item.icon} size={18} color={active ? Colors.white : '#9FB7D3'} />
+                    </View>
+                    <Text style={[styles.navText, active && styles.navTextActive]} numberOfLines={1}>
+                      {item.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ))}
+        </ScrollView>
+
+        <View style={styles.userCard}>
+          <Avatar name={profile?.full_name ?? '?'} size={38} />
+          <View style={styles.fill}>
+            <Text style={styles.userName} numberOfLines={1}>
+              {profile?.full_name}
+            </Text>
+            <Text style={styles.userRole}>{profile ? ROLE_LABELS[profile.role] : ''}</Text>
+          </View>
+          <Pressable onPress={signOut} hitSlop={8} accessibilityLabel="Se déconnecter" style={styles.logoutButton}>
+            <Ionicons name="log-out-outline" size={20} color="#FFB4B6" />
+          </Pressable>
+        </View>
+      </SafeAreaView>
+    </LinearGradient>
   );
 }
 
@@ -124,7 +178,7 @@ export function RequirePermission({ permission, children }: { permission: Permis
   const { profile } = useAuth();
   if (!can(profile?.role, permission)) {
     return (
-      <View style={[styles.flex1, { justifyContent: 'center' }]}>
+      <View style={[styles.page, { justifyContent: 'center' }]}>
         <Empty icon="lock-closed-outline" text="Cette section n’est pas accessible avec votre rôle." />
       </View>
     );
@@ -133,46 +187,111 @@ export function RequirePermission({ permission, children }: { permission: Permis
 }
 
 const styles = StyleSheet.create({
-  flex1: { flex: 1, minWidth: 0, backgroundColor: Colors.background },
+  // fill: layout only; page: layout + page background (never inside the menu)
+  fill: { flex: 1, minWidth: 0 },
+  page: { flex: 1, minWidth: 0, backgroundColor: Colors.background },
   wide: { flex: 1, flexDirection: 'row' },
-  sidebar: { width: 250, backgroundColor: Colors.navy },
-  brand: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, padding: Spacing.lg, paddingBottom: Spacing.md },
-  brandTag: { fontFamily: Fonts.medium, fontSize: 12, color: '#9FB3CC' },
-  nav: { paddingHorizontal: Spacing.sm + 4, gap: 2 },
+  sidebar: { width: 264, backgroundColor: Colors.navy },
+
+  brand: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.sm, paddingHorizontal: Spacing.lg, paddingTop: Spacing.lg, paddingBottom: Spacing.md },
+  brandPill: {
+    alignSelf: 'flex-start',
+    marginTop: Spacing.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: Radius.pill,
+    backgroundColor: 'rgba(91, 192, 255, 0.16)',
+  },
+  brandPillText: { fontFamily: Fonts.semibold, fontSize: 11, color: '#8FD3FF', letterSpacing: 0.3 },
+  closeButton: {
+    width: 36,
+    height: 36,
+    borderRadius: Radius.pill,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  nav: { paddingHorizontal: Spacing.sm + 4, paddingBottom: Spacing.md, gap: Spacing.md },
+  group: { gap: 2 },
+  groupTitle: {
+    fontFamily: Fonts.semibold,
+    fontSize: 11,
+    color: '#6F8AAB',
+    textTransform: 'uppercase',
+    letterSpacing: 1,
+    paddingHorizontal: Spacing.sm + 4,
+    marginBottom: 4,
+  },
   navItem: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.sm + 4,
-    paddingVertical: 10,
-    paddingHorizontal: Spacing.sm + 4,
+    paddingVertical: 7,
+    paddingHorizontal: Spacing.sm,
     borderRadius: Radius.md,
+    overflow: 'hidden',
   },
-  navItemActive: { backgroundColor: Colors.primary },
-  navText: { fontFamily: Fonts.medium, fontSize: 14, color: '#C9D6E6' },
-  user: {
+  navItemHover: { backgroundColor: 'rgba(255,255,255,0.06)' },
+  navItemActive: { backgroundColor: 'rgba(255,255,255,0.12)' },
+  activeBar: { position: 'absolute', left: 0, top: 8, bottom: 8, width: 3, borderRadius: 2, backgroundColor: '#5BC0FF' },
+  navIcon: { width: 32, height: 32, borderRadius: Radius.sm + 2, alignItems: 'center', justifyContent: 'center' },
+  navIconActive: { backgroundColor: Colors.primary },
+  navText: { flex: 1, fontFamily: Fonts.medium, fontSize: 14, color: '#D3DEEB' },
+  navTextActive: { fontFamily: Fonts.semibold, color: Colors.white },
+
+  userCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.sm,
-    padding: Spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.1)',
-    backgroundColor: Colors.navy,
+    gap: Spacing.sm + 2,
+    margin: Spacing.sm + 4,
+    padding: Spacing.sm + 4,
+    borderRadius: Radius.lg,
+    backgroundColor: 'rgba(255,255,255,0.07)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
   },
-  userName: { fontFamily: Fonts.semibold, fontSize: 13, color: Colors.white },
-  userRole: { fontFamily: Fonts.regular, fontSize: 12, color: '#9FB3CC' },
+  userName: { fontFamily: Fonts.semibold, fontSize: 14, color: Colors.white },
+  userRole: { fontFamily: Fonts.regular, fontSize: 12, color: '#9FB7D3' },
+  logoutButton: {
+    width: 36,
+    height: 36,
+    borderRadius: Radius.pill,
+    backgroundColor: 'rgba(229, 72, 77, 0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 
   topbar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.sm,
+    gap: Spacing.sm + 4,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
     backgroundColor: Colors.white,
     borderBottomWidth: 1,
     borderBottomColor: Colors.border,
   },
-  menuButton: { padding: 4 },
-  topTitle: { flex: 1, fontFamily: Fonts.semibold, fontSize: 17, color: Colors.navy },
-  drawerWrap: { flex: 1, flexDirection: 'row', backgroundColor: 'rgba(11, 37, 69, 0.45)' },
-  drawer: { width: 280, backgroundColor: Colors.navy },
+  menuButton: {
+    width: 38,
+    height: 38,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  topTitle: { fontFamily: Fonts.semibold, fontSize: 17, color: Colors.navy },
+  drawerWrap: { flex: 1, flexDirection: 'row', backgroundColor: 'rgba(6, 20, 38, 0.55)' },
+  drawer: {
+    width: 296,
+    maxWidth: '86%',
+    borderTopRightRadius: Radius.xl,
+    borderBottomRightRadius: Radius.xl,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOpacity: 0.3,
+    shadowRadius: 20,
+    shadowOffset: { width: 6, height: 0 },
+    elevation: 12,
+  },
 });

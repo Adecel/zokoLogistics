@@ -19,6 +19,7 @@ const MENU: { icon: IconName; label: string; href: Href }[] = [
 
 export default function ProfileScreen() {
   const { profile, session, signOut } = useAuth();
+  const menu = profile?.role === 'driver' ? [{ icon: 'navigate-outline' as IconName, label: 'Mes courses à conduire', href: '/driver' as Href }, ...MENU] : MENU;
   const initial = profile?.full_name.trim().charAt(0).toUpperCase() ?? '';
   const email = profile?.email ?? session?.user.email ?? '';
 
@@ -43,7 +44,7 @@ export default function ProfileScreen() {
 
         {/* Menu */}
         <View style={styles.card}>
-          {MENU.map((item, i) => (
+          {menu.map((item, i) => (
             <Pressable
               key={item.label}
               onPress={() => router.push(item.href)}

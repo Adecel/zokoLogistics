@@ -21,7 +21,7 @@ export function AdminAuthFrame({ title, subtitle, children }: { title: string; s
       {wide && (
         <View style={styles.brand}>
           <View style={styles.logo}>
-            <ZokoLogo size={56} color={Colors.white} />
+            <ZokoLogo size={70} color={Colors.white} />
           </View>
           <Text style={styles.brandTitle}>Tableau de bord</Text>
           <Text style={styles.brandText}>L’espace de l’équipe Zoko Logistics pour gérer l’activité au quotidien.</Text>

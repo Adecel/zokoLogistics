@@ -15,7 +15,7 @@ import { Colors, Fonts, Radius, Spacing } from '../../constants/zoko';
 import { useAuth } from '../../lib/auth';
 import { useCatalog } from '../../lib/catalog';
 import { formatPhone, phoneDigits } from '../../lib/phone';
-import { citiesOf, fetchRideQuote, useRideZones, type RideQuote } from '../../lib/rides';
+import { citiesOf, fetchRideQuote, requestRideEstimate, useRideZones, type RideQuote } from '../../lib/rides';
 import { useSettings, type Settings } from '../../lib/settings';
 import { supabase } from '../../lib/supabase';
 
@@ -84,22 +84,36 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
   const [quoteVersion, setQuoteVersion] = useState(0);
   const routeKey = from && to ? `${from}|${to}|${quoteVersion}` : null;
 
+  // Route without any price: the AI estimates its distance once, then the quote shows estimated prices
+  const [estimating, setEstimating] = useState<string | null>(null);
+
   useEffect(() => {
     if (!from || !to || !routeKey) return;
     let active = true;
-    fetchRideQuote(from, to).then(
-      (items) => active && setQuote({ key: routeKey, items, error: null }),
-      (e: Error) => active && setQuote({ key: routeKey, items: null, error: e.message }),
-    );
+    (async () => {
+      try {
+        let items = await fetchRideQuote(from, to);
+        if (items.length === 0 && settings.ride_ai_estimates_enabled !== false) {
+          if (active) setEstimating(routeKey);
+          if (await requestRideEstimate(from, to)) items = await fetchRideQuote(from, to);
+        }
+        if (active) setQuote({ key: routeKey, items, error: null });
+      } catch (e) {
+        if (active) setQuote({ key: routeKey, items: null, error: (e as Error).message });
+      } finally {
+        if (active) setEstimating((k) => (k === routeKey ? null : k));
+      }
+    })();
     return () => {
       active = false;
     };
-  }, [from, to, routeKey]);
+  }, [from, to, routeKey, settings.ride_ai_estimates_enabled]);
 
   const current = quote && quote.key === routeKey ? quote : null;
   const options = current?.items ?? [];
   const chosen = options.find((o) => o.model_id === modelId && o.available_count > 0);
   const noDriver = options.length > 0 && options[0].drivers_free === 0;
+  const estimated = options.length > 0 && options.every((o) => o.is_estimate);
 
   function changeCity(c: string) {
     setCity(c);
@@ -192,13 +206,22 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
               <Ionicons name="refresh" size={18} color={Colors.primary} />
             </Pressable>
           </View>
-          {!current && <Loading label="Calcul du prix…" />}
+          {!current && <Loading label={estimating === routeKey ? 'Estimation de la distance et du prix…' : 'Calcul du prix…'} />}
           {current?.error && <LoadError message={current.error} onRetry={() => setQuoteVersion((v) => v + 1)} />}
           {current?.items && options.length === 0 && (
             <Text style={styles.muted}>
               Pas encore de prix pour ce trajet. Appelez-nous depuis Profil &gt; Aide et support, ou choisissez la zone la plus
               proche.
             </Text>
+          )}
+          {estimated && (
+            <View style={styles.estimate}>
+              <Ionicons name="sparkles-outline" size={16} color={Colors.primary} />
+              <Text style={styles.estimateText}>
+                Prix estimé{options[0].distance_km ? ` pour environ ${Number(options[0].distance_km).toLocaleString('fr-FR')} km` : ''}, calculé
+                d’après nos tarifs. Un agent le confirme avant le départ.
+              </Text>
+            </View>
           )}
           {noDriver && <Text style={styles.warning}>Tous nos chauffeurs sont occupés : l’attente peut être plus longue.</Text>}
           {options.map((o) => {
@@ -220,7 +243,13 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
                     {free ? `${v ? `${v.seats} places · ` : ''}environ ${o.ride_minutes} min` : 'Indisponible pour le moment'}
                   </Text>
                 </View>
-                <Text style={[styles.optionPrice, !free && styles.muted]}>{formatPrice(o.price, settings.currency_label)}</Text>
+                <View style={styles.priceCol}>
+                  <Text style={[styles.optionPrice, !free && styles.muted]}>
+                    {o.is_estimate ? '≈ ' : ''}
+                    {formatPrice(o.price, settings.currency_label)}
+                  </Text>
+                  {o.is_estimate && <Text style={styles.estimateTag}>estimé</Text>}
+                </View>
               </Pressable>
             );
           })}
@@ -260,7 +289,9 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
 
       <View style={styles.summary}>
         <Text style={styles.muted}>À payer au chauffeur</Text>
-        <Text style={styles.summaryPrice}>{chosen ? formatPrice(chosen.price, settings.currency_label) : '—'}</Text>
+        <Text style={styles.summaryPrice}>
+          {chosen ? `${chosen.is_estimate ? '≈ ' : ''}${formatPrice(chosen.price, settings.currency_label)}` : '—'}
+        </Text>
       </View>
       <ZokoButton title="Commander la course" onPress={submit} loading={submitting} />
       <Text style={styles.hint}>
@@ -312,6 +343,17 @@ const styles = StyleSheet.create({
   optionImage: { width: 72, height: 52 },
   optionName: { fontFamily: Fonts.semibold, fontSize: 15, color: Colors.text },
   optionPrice: { fontFamily: Fonts.bold, fontSize: 15, color: Colors.primary },
+  priceCol: { alignItems: 'flex-end' },
+  estimateTag: { fontFamily: Fonts.medium, fontSize: 11, color: Colors.textMuted },
+  estimate: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    alignItems: 'flex-start',
+    padding: Spacing.sm + 2,
+    borderRadius: Radius.md,
+    backgroundColor: '#E3F2FC',
+  },
+  estimateText: { flex: 1, fontFamily: Fonts.regular, fontSize: 12, lineHeight: 18, color: Colors.primaryDark },
 
   summary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   summaryPrice: { fontFamily: Fonts.bold, fontSize: 20, color: Colors.navy },

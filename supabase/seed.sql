@@ -59,6 +59,10 @@ insert into public.app_settings (key, value, is_public, description) values
   ('rides_enabled',       'true',                                     true, 'Courses : proposées aux clients (true / false)'),
   ('ride_hours',          '{"start": "06:00", "end": "22:00"}',       true, 'Courses : heures où un client peut commander'),
   ('ride_pickup_minutes', '20',                                       true, 'Courses : minutes pour que le chauffeur arrive (ajoutées au blocage du véhicule)'),
+  ('public_web_url', '"https://zoko.expo.app"',                      true, 'Adresse du site (liens de suivi partagés)'),
+  ('ride_ai_estimates_enabled', 'true',                               true, 'Courses : prix estimé par IA pour les trajets sans prix (true / false)'),
+  ('ride_estimate_pricing', '{"base": 1000, "per_km": 300, "min": 1500, "round_to": 500}', true,
+                                                                    'Courses : barème des prix estimés tant que la grille ne suffit pas (FCFA : départ, par km, minimum, arrondi)'),
 
   -- Zoko Partenaire
   ('partners_enabled',               'true',  true, 'Zoko Partenaire : inscriptions ouvertes (true / false)'),

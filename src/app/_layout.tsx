@@ -48,6 +48,9 @@ function RootNavigator() {
       {/* Terms and privacy policy: readable before and after login */}
       <Stack.Screen name="legal/[doc]" />
 
+      {/* Shared live tracking link: anyone with the link, no account */}
+      <Stack.Screen name="suivi/[token]" />
+
       {/* Visitors: login, sign-up */}
       <Stack.Protected guard={!loggedIn}>
         <Stack.Screen name="login" />
@@ -64,6 +67,8 @@ function RootNavigator() {
         <Stack.Screen name="partner/vehicle-form" />
         <Stack.Screen name="partner/vehicle/[id]" />
         <Stack.Screen name="partner/mission/[id]" />
+        <Stack.Screen name="driver/index" />
+        <Stack.Screen name="driver/[id]" />
         <Stack.Screen name="payment/[id]" />
         <Stack.Screen name="reservation/[id]" />
         <Stack.Screen name="account/info" />

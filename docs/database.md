@@ -50,6 +50,22 @@ erDiagram
 | `partners` | **Zoko Partenaire** : demande d'un propriétaire (ville, conduit-il lui-même, permis), validée par le gérant. |
 | `partner_vehicles` | Véhicules proposés par les partenaires. Validés par le gérant, ils entrent dans `vehicles` avec `owner_id`. |
 | `vehicle_availability` | Plages de disponibilité futures d'un véhicule partenaire (réservations). |
+| `trip_locations` | Positions GPS envoyées par le chauffeur pendant une course (suivi en direct). |
+| `ride_estimates` | Distance et durée estimées par IA entre deux zones (cache des estimations). |
+
+### Prix estimés par IA (trajets sans prix)
+
+- Si un trajet n'a **aucun** prix fixé, l'app appelle la fonction Edge `estimate-ride` ([`supabase/functions/estimate-ride`](../supabase/functions/estimate-ride/index.ts)). Claude estime la distance routière et la durée entre les deux zones ; le résultat est gardé dans `ride_estimates` (un seul appel par trajet).
+- Le **prix** est calculé par la base (`ride_estimate_price`) : droite prix / km apprise sur les prix déjà fixés pour ce modèle (dès 3 trajets tarifés dont la distance est connue), sinon barème `ride_estimate_pricing` × la gamme du véhicule (rapport de ses tarifs de location).
+- La course garde `price_is_estimate = true` ; l'agent valide ou ajuste le prix dans la fiche. Désactivable avec `ride_ai_estimates_enabled`.
+- Déploiement : secret `ANTHROPIC_API_KEY` dans Supabase (Edge Functions > Secrets), puis `npx supabase functions deploy estimate-ride --project-ref <ref>`.
+
+### Suivi de course en temps réel
+
+- Le chauffeur (compte chauffeur, ou partenaire qui conduit) ouvre la course dans l'app (« Mes courses à conduire ») : sa position est envoyée toutes les ~5 s tant que l'écran est ouvert (`driver_post_location`, stockée dans `trip_locations`). Il démarre et termine la course lui-même (`driver_set_trip_status`).
+- Le client voit le véhicule sur une carte (OpenStreetMap) dans « Ma course » et peut partager un lien `…/suivi/<tracking_token>` : `trip_tracking(token)` est lisible sans compte, mais ne montre la position que pendant la course et jusqu'à 1 h après.
+- Le gérant ouvre l'accès d'un chauffeur à l'app (e-mail + mot de passe) depuis sa fiche (`admin_set_driver_login`).
+- Adresse du site pour les liens : paramètre `public_web_url`.
 
 ## Zoko Partenaire
 
