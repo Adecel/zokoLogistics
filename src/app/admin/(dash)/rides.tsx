@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { RequirePermission } from '../../../components/admin/shell';
 import {
   Badge,
@@ -29,6 +29,7 @@ import { supabase } from '../../../lib/supabase';
 type Zone = { id: string; city: string; name: string; district: string | null; is_active: boolean; position: number };
 type Route = { id: string; zone_a: string; zone_b: string; duration_minutes: number };
 type Fare = { id: string; route_id: string; model_id: string; price: number };
+type Estimate = { zone_a: string; zone_b: string; distance_km: number; duration_minutes: number; confidence: 'low' | 'medium' | 'high'; note: string | null };
 type Model = { id: string; brand: string; name: string };
 type VehicleCity = { city: string; model_id: string };
 
@@ -44,12 +45,13 @@ export default function RidesScreen() {
 
 function RidesAdmin() {
   const { data, error, loading, reload } = useLoad(async () => {
-    const [zones, routes, fares, models, vehicles] = await Promise.all([
+    const [zones, routes, fares, models, vehicles, estimates] = await Promise.all([
       supabase.from('ride_zones').select('id, city, name, district, is_active, position').order('position').order('name').then(unwrap),
       supabase.from('ride_routes').select('id, zone_a, zone_b, duration_minutes').then(unwrap),
       supabase.from('ride_fares').select('id, route_id, model_id, price').is('valid_to', null).then(unwrap),
       supabase.from('vehicle_models').select('id, brand, name').eq('is_active', true).order('name').then(unwrap),
       supabase.from('vehicles').select('city, model_id').neq('status', 'out_of_service').then(unwrap),
+      supabase.from('ride_estimates').select('zone_a, zone_b, distance_km, duration_minutes, confidence, note').then(unwrap),
     ]);
     return {
       zones: zones as Zone[],
@@ -57,6 +59,7 @@ function RidesAdmin() {
       fares: fares as Fare[],
       models: models as Model[],
       vehicles: vehicles as VehicleCity[],
+      estimates: estimates as Estimate[],
     };
   }, []);
 
@@ -101,7 +104,7 @@ function RidesAdmin() {
           </Card>
 
           <Zones zones={zones} onAdd={() => setZoneSheet({ zone: null, city: city! })} onEdit={(z) => setZoneSheet({ zone: z, city: z.city })} />
-          <Prices zones={zones} routes={data.routes} fares={data.fares} models={data.models} onChanged={reload} />
+          <Prices zones={zones} routes={data.routes} fares={data.fares} models={data.models} estimates={data.estimates} onChanged={reload} />
         </>
       )}
 
@@ -247,15 +250,18 @@ function Prices({
   routes,
   fares,
   models,
+  estimates,
   onChanged,
 }: {
   zones: Zone[];
   routes: Route[];
   fares: Fare[];
   models: Model[];
+  estimates: Estimate[];
   onChanged: () => void;
 }) {
   const [chosenFrom, setFrom] = useState<string | null>(null);
+  const estimateByPair = useMemo(() => new Map(estimates.map((e) => [pairKey(e.zone_a, e.zone_b), e])), [estimates]);
   const from = zones.find((z) => z.id === chosenFrom) ?? zones[0];
   const [editing, setEditing] = useState<{ from: Zone; to: Zone } | null>(null);
 
@@ -288,13 +294,14 @@ function Prices({
       </Text>
       <Notice
         tone={pricedPairs === totalPairs ? 'success' : 'warning'}
-        text={`${pricedPairs} trajet(s) sur ${totalPairs} ont un prix. Un trajet sans prix ne peut pas être commandé.`}
+        text={`${pricedPairs} trajet(s) sur ${totalPairs} ont un prix fixé. Pour les autres, le client voit un prix estimé par IA (distance) d’après cette grille, que l’agent confirme.`}
       />
       <Choice label="Départ" options={zones.map((z) => ({ value: z.id, label: z.name }))} value={from.id} onChange={setFrom} />
 
       {zones.map((to) => {
         const route = routeByPair.get(pairKey(from.id, to.id));
         const list = route ? (faresByRoute.get(route.id) ?? []) : [];
+        const estimate = estimateByPair.get(pairKey(from.id, to.id));
         return (
           <ListRow key={to.id} onPress={() => setEditing({ from, to })}>
             <View style={ui.flex1}>
@@ -311,11 +318,13 @@ function Prices({
                       })
                       .filter(Boolean)
                       .join(' · ')
-                  : 'Pas de prix'}
-                {route ? ` · ${route.duration_minutes} min` : ''}
+                  : estimate
+                    ? `Estimation IA : ${formatKm(estimate.distance_km)} · ${estimate.duration_minutes} min`
+                    : 'Pas de prix'}
+                {route && list.length ? ` · ${route.duration_minutes} min` : ''}
               </Text>
             </View>
-            {list.length === 0 && <Badge label="À compléter" tone="warning" />}
+            {list.length === 0 && <Badge label={estimate ? 'Prix estimé' : 'À compléter'} tone={estimate ? 'info' : 'warning'} />}
           </ListRow>
         );
       })}
@@ -323,6 +332,8 @@ function Prices({
       <RouteSheet
         editing={editing}
         route={editing ? routeByPair.get(pairKey(editing.from.id, editing.to.id)) : undefined}
+        estimate={editing ? estimateByPair.get(pairKey(editing.from.id, editing.to.id)) : undefined}
+        onEstimated={onChanged}
         fares={fares}
         models={models}
         onClose={() => setEditing(null)}
@@ -338,6 +349,8 @@ function Prices({
 function RouteSheet({
   editing,
   route,
+  estimate,
+  onEstimated,
   fares,
   models,
   onClose,
@@ -345,6 +358,8 @@ function RouteSheet({
 }: {
   editing: { from: Zone; to: Zone } | null;
   route: Route | undefined;
+  estimate: Estimate | undefined;
+  onEstimated: () => void;
   fares: Fare[];
   models: Model[];
   onClose: () => void;
@@ -355,6 +370,34 @@ function RouteSheet({
   const [openedFor, setOpenedFor] = useState<object | null>(null);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [aiBusy, setAiBusy] = useState(false);
+
+  // Ask the AI for this route's distance (again when refresh = true)
+  async function estimateWithAi(refresh: boolean) {
+    if (!editing) return;
+    setAiBusy(true);
+    setErr(null);
+    const { data, error } = await supabase.functions.invoke('estimate-ride', {
+      body: { from_zone_id: editing.from.id, to_zone_id: editing.to.id, refresh },
+    });
+    setAiBusy(false);
+    if (error || !(data as { estimate?: unknown } | null)?.estimate) return setErr('Estimation impossible pour le moment. Réessayez plus tard.');
+    onEstimated();
+  }
+
+  // Fill the form with the estimated duration and the prices computed from the grid
+  async function fillFromEstimate() {
+    if (!estimate) return;
+    setAiBusy(true);
+    setErr(null);
+    const results = await Promise.all(
+      models.map((m) => supabase.rpc('ride_estimate_price', { p_model_id: m.id, p_distance_km: estimate.distance_km })),
+    );
+    setAiBusy(false);
+    if (results.some((r) => r.error)) return setErr('Calcul des prix impossible.');
+    setDuration(String(estimate.duration_minutes));
+    setPrices(Object.fromEntries(models.map((m, i) => [m.id, String(results[i].data)])));
+  }
 
   // Fill the form each time the sheet opens
   if (editing && openedFor !== editing) {
@@ -406,6 +449,32 @@ function RouteSheet({
         </>
       }
     >
+      <View style={styles.aiBox}>
+        <Text style={ui.strong}>Estimation par IA</Text>
+        {estimate ? (
+          <Text style={ui.small}>
+            {formatKm(estimate.distance_km)} · {estimate.duration_minutes} min de trajet · confiance{' '}
+            {estimate.confidence === 'high' ? 'élevée' : estimate.confidence === 'medium' ? 'moyenne' : 'faible'}
+            {estimate.note ? `\n${estimate.note}` : ''}
+          </Text>
+        ) : (
+          <Text style={ui.small}>Pas encore d’estimation pour ce trajet.</Text>
+        )}
+        <View style={ui.wrap}>
+          {estimate && (
+            <Button title="Remplir avec l’estimation" small icon="sparkles-outline" onPress={fillFromEstimate} loading={aiBusy} />
+          )}
+          <Button
+            title={estimate ? 'Relancer l’estimation' : 'Estimer avec l’IA'}
+            small
+            variant="outline"
+            icon="refresh"
+            onPress={() => estimateWithAi(!!estimate)}
+            loading={aiBusy}
+          />
+        </View>
+        <Text style={ui.small}>Les prix proposés sont calculés d’après vos prix déjà fixés. Vérifiez-les avant d’enregistrer.</Text>
+      </View>
       <TextField
         label="Durée estimée du trajet (minutes)"
         keyboardType="number-pad"
@@ -431,3 +500,11 @@ function RouteSheet({
     </Sheet>
   );
 }
+
+function formatKm(km: number) {
+  return `${Number(km).toLocaleString('fr-FR')} km`;
+}
+
+const styles = StyleSheet.create({
+  aiBox: { gap: 6, padding: 12, borderRadius: 12, backgroundColor: '#E3F2FC' },
+});

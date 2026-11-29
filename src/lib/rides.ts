@@ -13,6 +13,8 @@ export type RideQuote = {
   ride_minutes: number; // driver pickup + trip
   available_count: number;
   drivers_free: number;
+  is_estimate: boolean; // trajet sans prix fixé : prix estimé (distance IA + grille de l'équipe)
+  distance_km: number | null;
 };
 
 async function fetchZones(): Promise<RideZone[]> {
@@ -43,6 +45,13 @@ export async function fetchRideQuote(from: string, to: string): Promise<RideQuot
   const { data, error } = await supabase.rpc('ride_quote', { p_from: from, p_to: to });
   if (error) throw new Error('Impossible de calculer le prix. Vérifiez votre connexion.');
   return data as RideQuote[];
+}
+
+// Ask the AI for the distance of a route that has no price yet (stored once per route).
+// Returns false when the estimate could not be made; the screen then says "no price".
+export async function requestRideEstimate(from: string, to: string): Promise<boolean> {
+  const { data, error } = await supabase.functions.invoke('estimate-ride', { body: { from_zone_id: from, to_zone_id: to } });
+  return !error && !!(data as { estimate?: unknown } | null)?.estimate;
 }
 
 // "Lumumba → Loandjili"
