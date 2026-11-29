@@ -93,3 +93,8 @@ export function useSettings() {
   const { data, ...rest } = settings.useQuery();
   return { settings: data, ...rest };
 }
+
+// Cash accepted? (Paramètres > Paiement > Espèces). When off, rides are paid in the app.
+export function cashEnabled(settings: Pick<Settings, 'payment_methods'> | null | undefined) {
+  return !!settings?.payment_methods.some((m) => m.method === 'cash' && m.enabled);
+}

@@ -15,7 +15,7 @@ import { Colors, Fonts, Radius, Spacing } from '../../constants/zoko';
 import { fetchDriverTrips, tripTitle, type DriverTrip } from '../../lib/driver';
 import type { MapData } from '../../lib/map-html';
 import { phoneDigits } from '../../lib/phone';
-import { useSettings } from '../../lib/settings';
+import { cashEnabled, useSettings } from '../../lib/settings';
 import { supabase } from '../../lib/supabase';
 import { sinceLabel } from '../../lib/tracking';
 
@@ -54,7 +54,7 @@ export default function DriverTripScreen() {
         <ScreenHeader title={trip ? trip.reference : 'Course'} fallback="/driver" />
       </View>
       {trip && settings ? (
-        <TripView trip={trip} offset={settings.utc_offset} currency={settings.currency_label} onChanged={load} />
+        <TripView trip={trip} offset={settings.utc_offset} currency={settings.currency_label} collect={cashEnabled(settings)} onChanged={load} />
       ) : error ? (
         <LoadError message={error} onRetry={load} />
       ) : (
@@ -64,7 +64,19 @@ export default function DriverTripScreen() {
   );
 }
 
-function TripView({ trip: t, offset, currency, onChanged }: { trip: DriverTrip; offset: string; currency: string; onChanged: () => void }) {
+function TripView({
+  trip: t,
+  offset,
+  currency,
+  collect,
+  onChanged,
+}: {
+  trip: DriverTrip;
+  offset: string;
+  currency: string;
+  collect: boolean; // cash accepted: the driver collects the price at arrival
+  onChanged: () => void;
+}) {
   const active = t.status === 'confirmed' || t.status === 'in_progress';
   const [sharing, setSharing] = useState<Sharing>('off');
   const [map, setMap] = useState<MapData>({ position: null, trail: [] });
@@ -167,7 +179,7 @@ function TripView({ trip: t, offset, currency, onChanged }: { trip: DriverTrip; 
         {t.dropoff_address ? <Info icon="flag-outline" label="Destination" value={t.dropoff_address} /> : null}
         <Info icon="person-outline" label="Client" value={t.client_name} />
         {t.client_notes ? <Info icon="chatbox-outline" label="Remarque" value={t.client_notes} /> : null}
-        {t.kind === 'ride' && (t.balance ?? 0) > 0 ? (
+        {collect && t.kind === 'ride' && (t.balance ?? 0) > 0 ? (
           <Info icon="cash-outline" label="À encaisser à l’arrivée" value={formatPrice(t.balance ?? 0, currency)} />
         ) : null}
       </View>

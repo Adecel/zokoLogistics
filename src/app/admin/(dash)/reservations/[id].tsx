@@ -40,7 +40,7 @@ import { can } from '../../../../lib/admin/roles';
 import { errorMessage, unwrap, useLoad } from '../../../../lib/admin/use-load';
 import { useAuth } from '../../../../lib/auth';
 import { supabase } from '../../../../lib/supabase';
-import { useSettings } from '../../../../lib/settings';
+import { cashEnabled, useSettings } from '../../../../lib/settings';
 import { trackingUrl } from '../../../../lib/tracking';
 
 type Details = {
@@ -296,7 +296,7 @@ function ReservationDetail() {
           {ride && r.status === 'pending' && (
             <Notice
               tone="info"
-              text={`Course immédiate : attribuez un véhicule et un chauffeur tout de suite. Le client paie au chauffeur à l’arrivée ; ${finance ? 'encaissez ensuite avec « Encaisser »' : 'Finance enregistre ensuite le paiement'}.`}
+              text={`Course immédiate : attribuez un véhicule et un chauffeur tout de suite. ${cashEnabled(settings) ? `Le client paie au chauffeur à l’arrivée ; ${finance ? 'encaissez ensuite avec « Encaisser »' : 'Finance enregistre ensuite le paiement'}.` : 'Le client paie dans l’application ; Finance vérifie le paiement.'}`}
             />
           )}
           {!ride && r.status === 'pending' && r.balance > 0 && (
@@ -336,7 +336,7 @@ function ReservationDetail() {
                   setStatus('completed', {
                     title: ride ? 'Terminer la course' : 'Terminer la location',
                     message: ride
-                      ? `Le client est arrivé. ${formatMoney(Math.max(0, r.balance))} à encaisser par le chauffeur, puis à enregistrer par Finance.`
+                      ? `Le client est arrivé.${r.balance > 0 ? ` Reste à payer : ${formatMoney(r.balance)}.` : ''}`
                       : 'Le véhicule a été rendu. Ajoutez d’éventuels frais (dépassement, carburant) avant ou après.',
                   })
                 }
@@ -541,7 +541,7 @@ function ReservationDetail() {
       </Card>
 
       <AssignSheet visible={assignOpen} reservation={r} onClose={() => setAssignOpen(false)} onDone={reload} />
-      <PaymentSheet kind={paymentSheet} reservation={r} onClose={() => setPaymentSheet(null)} onDone={reload} />
+      <PaymentSheet kind={paymentSheet} reservation={r} cash={cashEnabled(settings)} onClose={() => setPaymentSheet(null)} onDone={reload} />
       <ChargeSheet visible={chargeOpen} reservationId={r.id} onClose={() => setChargeOpen(false)} onDone={reload} />
       <Sheet visible={!!proofUrl} title="Preuve de paiement" onClose={() => setProofUrl(null)}>
         {proofUrl ? <Image source={{ uri: proofUrl }} style={styles.proof} contentFit="contain" /> : null}
@@ -752,8 +752,21 @@ function AssignSheet({ visible, reservation: r, onClose, onDone }: { visible: bo
 // ---------------------------------------------------------------------------
 // Record a payment received, or a refund
 
-function PaymentSheet({ kind, reservation: r, onClose, onDone }: { kind: 'payment' | 'refund' | null; reservation: Details; onClose: () => void; onDone: () => void }) {
-  const [method, setMethod] = useState<PaymentMethod>('cash');
+function PaymentSheet({
+  kind,
+  reservation: r,
+  cash,
+  onClose,
+  onDone,
+}: {
+  kind: 'payment' | 'refund' | null;
+  reservation: Details;
+  cash: boolean; // cash accepted (Paramètres > Paiement)
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const methods = (Object.keys(PAYMENT_METHODS) as PaymentMethod[]).filter((m) => cash || m !== 'cash');
+  const [method, setMethod] = useState<PaymentMethod>(methods[0]);
   const [amount, setAmount] = useState('');
   const [reference, setReference] = useState('');
   const [notes, setNotes] = useState('');
@@ -799,7 +812,7 @@ function PaymentSheet({ kind, reservation: r, onClose, onDone }: { kind: 'paymen
     >
       <Choice
         label="Moyen"
-        options={(Object.keys(PAYMENT_METHODS) as PaymentMethod[]).map((m) => ({ value: m, label: PAYMENT_METHODS[m] }))}
+        options={methods.map((m) => ({ value: m, label: PAYMENT_METHODS[m] }))}
         value={method}
         onChange={setMethod}
       />

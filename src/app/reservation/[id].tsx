@@ -12,7 +12,7 @@ import { Colors, Fonts, Radius, Spacing } from '../../constants/zoko';
 import { useCatalog } from '../../lib/catalog';
 import { LiveTracking } from '../../components/live-tracking';
 import { trackingUrl, useTracking } from '../../lib/tracking';
-import { useSettings, type Settings } from '../../lib/settings';
+import { cashEnabled, useSettings, type Settings } from '../../lib/settings';
 import { supabase } from '../../lib/supabase';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -307,7 +307,9 @@ function StatusView({
   const stopped = ['cancelled', 'rejected', 'no_show'].includes(r.status);
 
   const ride = r.kind === 'ride';
-  const canPay = !ride && !stopped && r.status !== 'completed' && r.balance > 0 && !paymentPending;
+  // A ride is paid to the driver only when cash is accepted; otherwise in the app, like a rental
+  const payDriver = ride && cashEnabled(settings);
+  const canPay = !payDriver && !stopped && r.status !== 'completed' && r.balance > 0 && !paymentPending;
   const canCancel = ['pending', 'confirmed'].includes(r.status) && (ride || new Date(r.start_at) > new Date());
 
   // Progress steps
@@ -491,11 +493,11 @@ function StatusView({
           {r.amount_refunded > 0 && <MoneyRow label="Remboursé" value={formatPrice(r.amount_refunded, currency)} />}
           <View style={styles.divider} />
           <MoneyRow
-            label={ride && r.balance > 0 ? 'À payer au chauffeur' : 'Reste à payer'}
+            label={payDriver && r.balance > 0 ? 'À payer au chauffeur' : 'Reste à payer'}
             value={formatPrice(Math.max(0, r.balance), currency)}
             bold
           />
-          {ride && r.balance > 0 && !stopped ? (
+          {payDriver && r.balance > 0 && !stopped ? (
             <Text style={styles.muted}>En espèces ou par Mobile Money, à l’arrivée.</Text>
           ) : null}
           {payments.map((p) => (

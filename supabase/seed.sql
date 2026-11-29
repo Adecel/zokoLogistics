@@ -39,7 +39,7 @@ insert into public.app_settings (key, value, is_public, description) values
   -- Paiement : coordonnées affichées au client (à compléter par la gérante).
   -- Un moyen sans numéro / compte (sauf espèces) est affiché « bientôt disponible ».
   ('payment_methods', $json$[
-    {"method": "cash", "label": "Espèces (cash)", "enabled": true,
+    {"method": "cash", "label": "Espèces (cash)", "enabled": false,
      "account_name": "", "account_number": "",
      "instructions": "Vous payez en espèces au chauffeur au moment de la prise en charge du véhicule."},
     {"method": "airtel_money", "label": "Airtel Money", "enabled": true,
