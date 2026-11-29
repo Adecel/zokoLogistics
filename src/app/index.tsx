@@ -25,7 +25,7 @@ export default function WelcomeScreen() {
         <View style={styles.content}>
           {/* Logo + slogan */}
           <View style={styles.top}>
-            <ZokoLogo size={56} />
+            <ZokoLogo size={84} centerOnText />
             {/* Slogan: app_settings.welcome_tagline */}
             <Text style={styles.tagline}>{settings?.welcome_tagline ?? ' '}</Text>
           </View>

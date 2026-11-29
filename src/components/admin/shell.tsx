@@ -56,7 +56,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
         <Text style={styles.topTitle} numberOfLines={1}>
           {current?.label ?? 'Zoko'}
         </Text>
-        <ZokoLogo size={22} />
+        <ZokoLogo size={22} variant="mark" />
       </View>
       <View style={styles.flex1}>{children}</View>
       <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>

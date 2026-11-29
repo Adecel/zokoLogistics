@@ -2,7 +2,8 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { AdminAuthFrame } from '../../components/admin/auth-frame';
-import { Button, FormError, TextField } from '../../components/admin/ui';
+import { ADMIN_IDLE_MINUTES, clearIdleLogoutNotice, wasIdleLoggedOut } from '../../components/admin/idle-logout';
+import { Button, FormError, Notice, TextField } from '../../components/admin/ui';
 import { Colors, Fonts } from '../../constants/zoko';
 import { useAuth } from '../../lib/auth';
 
@@ -12,6 +13,7 @@ export default function AdminLoginScreen() {
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<{ email?: string; password?: string; form?: string }>({});
   const [submitting, setSubmitting] = useState(false);
+  const [idleNotice] = useState(wasIdleLoggedOut);
 
   async function handleLogin() {
     const next: typeof errors = {};
@@ -24,11 +26,15 @@ export default function AdminLoginScreen() {
     const result = await signIn(email, password);
     setSubmitting(false);
     if (result.error) setErrors({ [result.field ?? 'form']: result.error });
+    else clearIdleLogoutNotice();
     // Success: the layout sends the user to the dashboard (or to the waiting page)
   }
 
   return (
     <AdminAuthFrame title="Connexion" subtitle="Connectez-vous à l’espace équipe de Zoko Logistics.">
+      {idleNotice && (
+        <Notice tone="warning" text={`Vous avez été déconnecté après ${ADMIN_IDLE_MINUTES} minutes d’inactivité. Reconnectez-vous pour continuer.`} />
+      )}
       <View style={styles.fields}>
         <TextField
           label="Adresse e-mail"
