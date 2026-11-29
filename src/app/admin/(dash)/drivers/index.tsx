@@ -25,7 +25,7 @@ function Drivers() {
       unwrap(
         await supabase
           .from('drivers')
-          .select('profile_id, license_number, license_expires_on, is_available, notes, profile:profile_id(full_name, phone, email, avatar_url, is_active)'),
+          .select('profile_id, license_number, license_expires_on, is_available, notes, profile:profiles!drivers_profile_id_fkey(full_name, phone, email, avatar_url, is_active)'),
       ) as unknown as DriverRow[],
     [],
   );
