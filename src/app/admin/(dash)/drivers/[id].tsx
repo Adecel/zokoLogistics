@@ -81,6 +81,7 @@ function DriverEditor() {
       actions={<Button title="Retour" variant="ghost" icon="arrow-back" onPress={() => router.replace('/admin/drivers')} />}
     >
       <DriverForm key={driver?.profile_id ?? 'new'} driver={driver} onSaved={(newId) => (isNew ? router.replace(`/admin/drivers/${newId}`) : reload())} />
+      {driver && <AppAccess key={`access-${driver.profile_id}`} driver={driver} onSaved={reload} />}
       {driver && (
         <Grid min={340}>
           <Card title={`Locations à venir (${upcoming.length})`}>
@@ -98,6 +99,48 @@ function DriverEditor() {
         </Grid>
       )}
     </Page>
+  );
+}
+
+// Give the driver a login for the app (driver space: trips, GPS sharing)
+function AppAccess({ driver, onSaved }: { driver: DriverRow; onSaved: () => void }) {
+  const current = driver.profile?.email ?? '';
+  const [email, setEmail] = useState(current.endsWith('.invalid') ? '' : current);
+  const [password, setPassword] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+  const hasLogin = !!current && !current.endsWith('.invalid');
+
+  async function save() {
+    setSaving(true);
+    setErr(null);
+    setDone(false);
+    const { error } = await supabase.rpc('admin_set_driver_login', { p_driver_id: driver.profile_id, p_email: email, p_password: password });
+    setSaving(false);
+    if (error) return setErr(errorMessage(error, 'Accès non enregistré.'));
+    setPassword('');
+    setDone(true);
+    onSaved();
+  }
+
+  return (
+    <Card title="Accès à l’application">
+      <Text style={ui.muted}>
+        Le chauffeur se connecte à l’app Zoko avec cet e-mail et ce mot de passe. Il y voit ses courses, les démarre et partage sa position
+        pendant le trajet (suivi en direct pour le client).
+      </Text>
+      {hasLogin && <Badge label={`Accès ouvert : ${current}`} tone="success" />}
+      <FieldRow>
+        <TextField label="E-mail de connexion" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="prenom@exemple.com" />
+        <TextField label={hasLogin ? 'Nouveau mot de passe' : 'Mot de passe'} value={password} onChangeText={setPassword} secure placeholder="8 caractères minimum" />
+      </FieldRow>
+      <FormError message={err} />
+      {done && <Notice tone="success" text="Accès enregistré. Communiquez l’e-mail et le mot de passe au chauffeur." />}
+      <View style={ui.row}>
+        <Button title={hasLogin ? 'Changer l’accès' : 'Ouvrir l’accès'} icon="key-outline" onPress={save} loading={saving} disabled={!email.trim() || password.length < 8} />
+      </View>
+    </Card>
   );
 }
 

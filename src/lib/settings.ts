@@ -27,6 +27,8 @@ export type Settings = {
   rides_enabled: boolean;
   ride_hours: { start: string; end: string };
   ride_pickup_minutes: number;
+  ride_ai_estimates_enabled: boolean;
+  public_web_url: string;
   partners_enabled: boolean;
   partner_share_pct_owner_drives: number;
   partner_share_pct_zoko_drives: number;
@@ -68,6 +70,8 @@ const DEFAULTS: Settings = {
   rides_enabled: false,
   ride_hours: { start: '06:00', end: '22:00' },
   ride_pickup_minutes: 20,
+  ride_ai_estimates_enabled: true,
+  public_web_url: 'https://zoko.expo.app',
   partners_enabled: false,
   partner_share_pct_owner_drives: 0,
   partner_share_pct_zoko_drives: 0,

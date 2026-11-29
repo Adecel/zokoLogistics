@@ -40,6 +40,12 @@
           "cameraPermission": "Zoko utilise l'appareil photo pour photographier votre preuve de paiement.",
           "microphonePermission": false
         }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Zoko utilise votre position pendant une course, pour que le client et ses proches puissent suivre le trajet."
+        }
       ]
     ],
     "experiments": {

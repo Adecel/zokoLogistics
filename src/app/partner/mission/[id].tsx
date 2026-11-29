@@ -81,6 +81,9 @@ export default function MissionScreen() {
           <Row icon="happy-outline" label="Client" value={m.client_name} />
         </View>
 
+        {m.driven_by_owner && (m.status === 'confirmed' || m.status === 'in_progress') && (
+          <ZokoButton title="Ouvrir l’écran chauffeur (GPS)" onPress={() => router.push({ pathname: '/driver/[id]', params: { id: m.id } })} />
+        )}
         {phone && m.driven_by_owner && (
           <View style={styles.row}>
             <View style={styles.flex1}>

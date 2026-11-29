@@ -76,6 +76,7 @@ export default function HomeScreen() {
 }
 
 function HomeContent({ settings }: { settings: Settings }) {
+  const { profile } = useAuth();
   const { vehicles, error, loading, reload } = useCatalog();
   const days = bookableDays(settings.utc_offset, settings.min_days_ahead, settings.max_days_ahead);
   const durations = vehicles ? allDurations(vehicles) : [];
@@ -115,6 +116,24 @@ function HomeContent({ settings }: { settings: Settings }) {
           <Ionicons name="car-sport" size={72} color="#5BC0FF" />
         </LinearGradient>
       ) : null}
+
+      {/* Driver space (Zoko drivers) */}
+      {profile?.role === 'driver' && (
+        <Pressable
+          onPress={() => router.push('/driver')}
+          style={({ pressed }) => [styles.card, styles.ride, pressed && { opacity: 0.9 }]}
+          accessibilityRole="button"
+        >
+          <View style={[styles.rideIcon, { backgroundColor: Colors.success }]}>
+            <Ionicons name="navigate" size={22} color={Colors.white} />
+          </View>
+          <View style={styles.flexShrink}>
+            <Text style={styles.cardTitle}>Mes courses à conduire</Text>
+            <Text style={styles.hint}>Démarrer une course et partager ma position</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color={Colors.primary} style={styles.rideChevron} />
+        </Pressable>
+      )}
 
       {/* Immediate ride */}
       {settings.rides_enabled && (

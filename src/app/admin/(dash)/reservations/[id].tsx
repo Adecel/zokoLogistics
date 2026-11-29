@@ -40,6 +40,8 @@ import { can } from '../../../../lib/admin/roles';
 import { errorMessage, unwrap, useLoad } from '../../../../lib/admin/use-load';
 import { useAuth } from '../../../../lib/auth';
 import { supabase } from '../../../../lib/supabase';
+import { useSettings } from '../../../../lib/settings';
+import { trackingUrl } from '../../../../lib/tracking';
 
 type Details = {
   id: string;
@@ -82,12 +84,14 @@ type Details = {
   to_zone_name: string | null;
   ride_city: string | null;
   ride_minutes: number | null;
+  price_is_estimate: boolean;
+  estimate_distance_km: number | null;
   driven_by_owner: boolean;
   partner_share_pct: number | null;
   owner_contact: { name: string; phone: string | null } | null;
 };
 
-type Extra = { client_notes: string | null; internal_notes: string | null };
+type Extra = { client_notes: string | null; internal_notes: string | null; tracking_token: string };
 
 type Payment = {
   id: string;
@@ -127,11 +131,12 @@ function ReservationDetail() {
   const { profile } = useAuth();
   const role = profile?.role;
   const confirm = useConfirm();
+  const { settings } = useSettings();
 
   const { data, error, loading, reload } = useLoad(async () => {
     const [details, extra, payments, charges, history] = await Promise.all([
       supabase.from('reservation_details').select('*').eq('id', id).maybeSingle().then(unwrap),
-      supabase.from('reservations').select('client_notes, internal_notes').eq('id', id).maybeSingle().then(unwrap),
+      supabase.from('reservations').select('client_notes, internal_notes, tracking_token').eq('id', id).maybeSingle().then(unwrap),
       supabase
         .from('payments')
         .select('id, kind, method, status, amount, transaction_reference, payer_phone, proof_path, notes, created_at, verified_at')
@@ -204,6 +209,25 @@ function ReservationDetail() {
     );
   }
 
+  // Confirm the AI-estimated price of a ride (null = ask the agent for a new price)
+  async function setPrice(value: number | null) {
+    let price = value;
+    if (price === null) {
+      const answer = await confirm({
+        title: 'Ajuster le prix',
+        message: `Prix estimé : ${formatMoney(r.base_price)}. Le client verra le nouveau prix.`,
+        confirmLabel: 'Enregistrer',
+        input: { label: 'Prix de la course (FCFA)', placeholder: String(r.base_price), required: true },
+      });
+      if (answer === null) return;
+      price = parseInt(answer.replace(/\D/g, ''), 10);
+      if (!price) return setActionError('Prix invalide.');
+    }
+    // Same price = just confirm it; a new price is confirmed by the database itself
+    const values = price === r.base_price ? { price_is_estimate: false } : { base_price: price };
+    await run(() => supabase.from('reservations').update(values).eq('id', r.id), 'Prix non enregistré.');
+  }
+
   async function deleteReservation() {
     const ok = await confirm({
       title: 'Supprimer la réservation',
@@ -261,6 +285,7 @@ function ReservationDetail() {
         <Badge label={st.label} tone={st.tone} />
         <Badge label={ps.label} tone={ps.tone} />
         {ride ? <Badge label="Course immédiate" tone="info" /> : <Badge label={r.with_driver ? 'Avec chauffeur' : 'Sans chauffeur'} tone="info" />}
+        {r.price_is_estimate && <Badge label="Prix estimé (IA) à confirmer" tone="warning" />}
       </View>
 
       <FormError message={actionError} />
@@ -358,6 +383,17 @@ function ReservationDetail() {
         <Card title="Véhicule et chauffeur">
           <InfoRow label="Modèle réservé" value={r.model_name} />
           <InfoRow label="Véhicule attribué" value={r.plate_number ?? 'Pas encore attribué'} />
+          {r.with_driver && data.extra?.tracking_token && ['confirmed', 'in_progress', 'completed'].includes(r.status) && (
+            <View style={ui.wrap}>
+              <Button
+                title="Voir le suivi en direct"
+                small
+                variant="outline"
+                icon="navigate-outline"
+                onPress={() => Linking.openURL(trackingUrl({ public_web_url: settings?.public_web_url ?? '' }, data.extra!.tracking_token))}
+              />
+            </View>
+          )}
           {r.partner_share_pct != null && (
             <InfoRow label="Véhicule partenaire" value={`Part du partenaire : ${r.partner_share_pct} % · ${formatMoney((r.base_price - r.discount_amount) * r.partner_share_pct / 100)}`} />
           )}
@@ -383,7 +419,20 @@ function ReservationDetail() {
 
       <Grid min={340}>
         <Card title="Montants">
-          <MoneyLine label={ride ? 'Prix du trajet' : 'Tarif'} value={r.base_price} />
+          <MoneyLine label={ride ? (r.price_is_estimate ? 'Prix du trajet (estimé)' : 'Prix du trajet') : 'Tarif'} value={r.base_price} />
+          {r.price_is_estimate && (
+            <>
+              <Text style={ui.small}>
+                Estimé par IA{r.estimate_distance_km ? ` · environ ${Number(r.estimate_distance_km).toLocaleString('fr-FR')} km` : ''}, d’après la grille des prix.
+              </Text>
+              {operate && ['pending', 'confirmed'].includes(r.status) && (
+                <View style={ui.wrap}>
+                  <Button title="Valider ce prix" small variant="success" icon="checkmark" onPress={() => setPrice(r.base_price)} />
+                  <Button title="Ajuster le prix" small variant="outline" icon="create-outline" onPress={() => setPrice(null)} />
+                </View>
+              )}
+            </>
+          )}
           {r.discount_amount > 0 && <MoneyLine label={`Réduction${r.promotion_code ? ` (${r.promotion_code})` : ''}`} value={-r.discount_amount} />}
           {r.extra_charges > 0 && <MoneyLine label="Frais supplémentaires" value={r.extra_charges} />}
           <MoneyLine label="Total dû" value={r.amount_due} bold />
