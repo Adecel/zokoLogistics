@@ -91,7 +91,15 @@ type Details = {
   owner_contact: { name: string; phone: string | null } | null;
 };
 
-type Extra = { client_notes: string | null; internal_notes: string | null; tracking_token: string };
+type Extra = {
+  client_notes: string | null;
+  internal_notes: string | null;
+  tracking_token: string;
+  // Driver progress (driver space)
+  driver_accepted_at: string | null;
+  driver_en_route_at: string | null;
+  driver_arrived_at: string | null;
+};
 
 type Payment = {
   id: string;
@@ -136,7 +144,7 @@ function ReservationDetail() {
   const { data, error, loading, reload } = useLoad(async () => {
     const [details, extra, payments, charges, history] = await Promise.all([
       supabase.from('reservation_details').select('*').eq('id', id).maybeSingle().then(unwrap),
-      supabase.from('reservations').select('client_notes, internal_notes, tracking_token').eq('id', id).maybeSingle().then(unwrap),
+      supabase.from('reservations').select('client_notes, internal_notes, tracking_token, driver_accepted_at, driver_en_route_at, driver_arrived_at').eq('id', id).maybeSingle().then(unwrap),
       supabase
         .from('payments')
         .select('id, kind, method, status, amount, transaction_reference, payer_phone, proof_path, notes, created_at, verified_at')
@@ -414,6 +422,21 @@ function ReservationDetail() {
           ) : (
             <InfoRow label="Sans chauffeur · permis du client" value={r.client_license_number} />
           )}
+          {r.with_driver && data.extra?.driver_accepted_at ? (
+            <InfoRow
+              label="Suivi du chauffeur"
+              value={[
+                `Acceptée ${formatDateTime(data.extra.driver_accepted_at)}`,
+                data.extra.driver_en_route_at ? `en route ${formatDateTime(data.extra.driver_en_route_at)}` : null,
+                data.extra.driver_arrived_at ? `devant le client ${formatDateTime(data.extra.driver_arrived_at)}` : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            />
+          ) : null}
+          {r.status === 'pending' && data.extra?.driver_en_route_at ? (
+            <Notice tone="warning" text="Le chauffeur est parti chez le client : confirmez le paiement pour qu’il puisse démarrer la course." />
+          ) : null}
         </Card>
       </Grid>
 

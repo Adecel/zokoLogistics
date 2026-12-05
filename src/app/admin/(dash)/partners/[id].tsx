@@ -9,12 +9,14 @@ import {
   Card,
   Choice,
   Empty,
+  FieldRow,
   FormError,
   Grid,
   InfoRow,
   Notice,
   Page,
   Sheet,
+  TextField,
   ui,
   useConfirm,
 } from '../../../../components/admin/ui';
@@ -68,6 +70,7 @@ type Fleet = {
 };
 
 type Model = { id: string; brand: string; name: string; is_active: boolean };
+type DriverAccess = { profile_id: string; profile: { email: string | null } | null };
 
 const VEHICLE_TONES = { pending: 'warning', approved: 'success', rejected: 'danger' } as const;
 const VEHICLE_LABELS = { pending: 'À valider', approved: 'Validé', rejected: 'Refusé' } as const;
@@ -87,7 +90,7 @@ function PartnerDetail() {
   const [approving, setApproving] = useState<PartnerVehicle | null>(null);
 
   const { data, error, loading, reload } = useLoad(async () => {
-    const [partner, vehicles, fleet, models, slots] = await Promise.all([
+    const [partner, vehicles, fleet, models, slots, driverAccess] = await Promise.all([
       supabase
         .from('partners')
         .select('profile_id, status, city, drives_self, license_number, message, review_note, reviewed_at, created_at, profile:profiles!partners_profile_id_fkey(full_name, phone, email)')
@@ -107,6 +110,12 @@ function PartnerDetail() {
         .then(unwrap),
       supabase.from('vehicle_models').select('id, brand, name, is_active').order('brand').order('name').then(unwrap),
       supabase.from('vehicle_availability').select('vehicle_id').gte('end_at', new Date().toISOString()).then(unwrap),
+      supabase
+        .from('drivers')
+        .select('profile_id, profile:profiles!drivers_profile_id_fkey(email)')
+        .eq('partner_id', id)
+        .maybeSingle()
+        .then(unwrap),
     ]);
     return {
       partner: partner as unknown as Partner | null,
@@ -114,6 +123,7 @@ function PartnerDetail() {
       fleet: fleet as unknown as Fleet[],
       models: models as Model[],
       slots: slots as { vehicle_id: string }[],
+      driverAccess: driverAccess as unknown as DriverAccess | null,
     };
   }, [id]);
 
@@ -201,6 +211,10 @@ function PartnerDetail() {
           {p.status === 'approved' && <Text style={ui.muted}>Suspendu : ses véhicules ne sont plus proposés, les missions confirmées restent à gérer.</Text>}
         </Card>
       </Grid>
+
+      {p.status === 'approved' && p.drives_self && (
+        <PartnerDriverAccess key={data.driverAccess?.profile_id ?? 'none'} partnerId={p.profile_id} access={data.driverAccess} onSaved={reload} />
+      )}
 
       <Card title={`Véhicules (${data.vehicles.length})`}>
         {data.vehicles.length === 0 && <Empty icon="car-outline" text="Aucun véhicule proposé pour le moment." />}
@@ -351,3 +365,54 @@ const styles = StyleSheet.create({
   photos: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   photo: { width: 120, height: 90, borderRadius: Radius.md, backgroundColor: '#EEF2F7' },
 });
+
+// Partner who drives: a separate driver login for the driver space (dark green view).
+// With it they see the trips of their vehicles, accept them, go to the client and start.
+function PartnerDriverAccess({ partnerId, access, onSaved }: { partnerId: string; access: DriverAccess | null; onSaved: () => void }) {
+  const [email, setEmail] = useState(access?.profile?.email ?? '');
+  const [password, setPassword] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+
+  async function save() {
+    setSaving(true);
+    setErr(null);
+    setDone(false);
+    const { error } = access
+      ? await supabase.rpc('admin_set_driver_login', { p_driver_id: access.profile_id, p_email: email, p_password: password })
+      : await supabase.rpc('admin_create_partner_driver', { p_partner_id: partnerId, p_email: email, p_password: password });
+    setSaving(false);
+    if (error) return setErr(errorMessage(error, 'Accès non enregistré.'));
+    setPassword('');
+    setDone(true);
+    onSaved();
+  }
+
+  return (
+    <Card title="Accès chauffeur">
+      <Text style={ui.muted}>
+        Le partenaire conduit lui-même : créez-lui un accès à l’espace chauffeur, distinct de son compte client. Il y voit les courses de
+        ses véhicules, les accepte, indique qu’il se rend chez le client et démarre la course une fois le paiement confirmé.
+      </Text>
+      {access ? <Badge label={`Accès ouvert : ${access.profile?.email ?? ''}`} tone="success" /> : <Badge label="Pas encore d’accès" tone="warning" />}
+      <FieldRow>
+        <TextField
+          label="E-mail de connexion (chauffeur)"
+          value={email}
+          onChangeText={setEmail}
+          autoCapitalize="none"
+          keyboardType="email-address"
+          placeholder="chauffeur.prenom@exemple.com"
+          hint={access ? undefined : 'Différent de l’e-mail de son compte client.'}
+        />
+        <TextField label={access ? 'Nouveau mot de passe' : 'Mot de passe'} value={password} onChangeText={setPassword} secure placeholder="8 caractères minimum" />
+      </FieldRow>
+      <FormError message={err} />
+      {done && <Notice tone="success" text="Accès enregistré. Communiquez l’e-mail et le mot de passe au partenaire." />}
+      <View style={ui.row}>
+        <Button title={access ? 'Changer l’accès' : 'Créer l’accès chauffeur'} icon="key-outline" onPress={save} loading={saving} />
+      </View>
+    </Card>
+  );
+}

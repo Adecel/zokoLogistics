@@ -1,27 +1,38 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { LoadError, Loading } from '../../components/load-state';
-import { ScreenHeader } from '../../components/screen-header';
+import { DriverBadge, DriverButton, DriverCard, DriverColors, DriverNotice, driverText } from '../../components/driver-ui';
 import { formatBusinessDateTime } from '../../constants/dates';
-import { Colors, Fonts, Radius, Spacing } from '../../constants/zoko';
-import { fetchDriverTrips, tripTitle, type DriverTrip } from '../../lib/driver';
+import { formatPrice } from '../../constants/vehicles';
+import { Fonts, Radius, Spacing } from '../../constants/zoko';
+import { useAuth } from '../../lib/auth';
+import { fetchDriverTrips, isApproved, STAGE_LABELS, tripStage, tripTitle, type DriverTrip, type TripStage } from '../../lib/driver';
 import { useSettings } from '../../lib/settings';
 
-const STATUS: Record<DriverTrip['status'], { label: string; color: string; bg: string }> = {
-  confirmed: { label: 'À venir', color: Colors.primary, bg: '#E3F2FC' },
-  in_progress: { label: 'En cours', color: Colors.success, bg: Colors.successBg },
-  completed: { label: 'Terminée', color: Colors.textMuted, bg: '#EEF1F5' },
+const REFRESH_MS = 20_000;
+
+const STAGE_TONE: Record<TripStage, 'accent' | 'warning' | 'info' | 'muted'> = {
+  open: 'info',
+  to_accept: 'warning',
+  accepted: 'accent',
+  en_route: 'accent',
+  arrived: 'accent',
+  in_progress: 'accent',
+  completed: 'muted',
 };
 
-// Driver space: the trips I drive
-export default function DriverTripsScreen() {
+type Tab = 'mine' | 'open';
+
+// Driver space home: my trips, and reservations without a driver I can take
+export default function DriverHomeScreen() {
+  const { profile, signOut } = useAuth();
   const { settings } = useSettings();
   const [trips, setTrips] = useState<DriverTrip[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [tab, setTab] = useState<Tab>('mine');
 
   const load = useCallback(async () => {
     try {
@@ -38,13 +49,41 @@ export default function DriverTripsScreen() {
     }, [load]),
   );
 
+  // New reservations appear by themselves
+  useEffect(() => {
+    const timer = setInterval(load, REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [load]);
+
+  const mine = (trips ?? []).filter((t) => t.is_mine);
+  const open = (trips ?? []).filter((t) => !t.is_mine);
+  const list = tab === 'mine' ? mine : open;
   const offset = settings?.utc_offset ?? '+01:00';
+  const currency = settings?.currency_label ?? 'FCFA';
+  const firstName = profile?.full_name.split(' ')[0] ?? '';
+
+  async function logout() {
+    await signOut();
+    router.replace('/');
+  }
 
   return (
     <SafeAreaView style={styles.flex} edges={['top', 'bottom']}>
-      <View style={styles.inner}>
-        <ScreenHeader title="Mes courses à conduire" fallback="/home" />
+      <View style={[styles.inner, styles.header]}>
+        <View style={styles.flex1}>
+          <Text style={styles.kicker}>Espace chauffeur</Text>
+          <Text style={styles.hello}>Bonjour {firstName}</Text>
+        </View>
+        <Pressable onPress={logout} hitSlop={10} style={styles.iconButton} accessibilityLabel="Se déconnecter">
+          <Ionicons name="log-out-outline" size={22} color={DriverColors.text} />
+        </Pressable>
       </View>
+
+      <View style={[styles.inner, styles.tabs]}>
+        <TabButton label="Mes courses" count={mine.length} active={tab === 'mine'} onPress={() => setTab('mine')} />
+        <TabButton label="À prendre" count={open.length} active={tab === 'open'} onPress={() => setTab('open')} />
+      </View>
+
       <ScrollView
         contentContainerStyle={[styles.inner, styles.content]}
         refreshControl={
@@ -55,45 +94,68 @@ export default function DriverTripsScreen() {
               await load();
               setRefreshing(false);
             }}
-            tintColor={Colors.primary}
+            tintColor={DriverColors.accent}
           />
         }
       >
-        <View style={styles.tip}>
-          <Ionicons name="navigate-circle-outline" size={20} color={Colors.primary} />
-          <Text style={styles.tipText}>
-            Ouvrez une course et gardez l’écran allumé : votre position est partagée avec le client pour sa sécurité.
-          </Text>
-        </View>
-        {!trips && !error && <Loading />}
-        {error && !trips && <LoadError message={error} onRetry={load} />}
-        {trips && trips.length === 0 && (
+        {tab === 'open' && (
+          <DriverNotice
+            icon="hand-left-outline"
+            tone="info"
+            text="Réservations avec chauffeur pour lesquelles aucun chauffeur n’est encore choisi. Ouvrez-en une et acceptez-la pour la prendre."
+          />
+        )}
+        {!trips && !error && <ActivityIndicator color={DriverColors.accent} style={{ marginTop: Spacing.xl }} />}
+        {error && !trips && (
           <View style={styles.empty}>
-            <Ionicons name="car-outline" size={40} color={Colors.textMuted} />
-            <Text style={styles.emptyText}>Aucune course attribuée pour le moment.</Text>
+            <Text style={driverText.error}>{error}</Text>
+            <DriverButton title="Réessayer" variant="outline" onPress={load} />
           </View>
         )}
-        {trips?.map((t) => {
-          const st = STATUS[t.status];
+        {trips && list.length === 0 && (
+          <View style={styles.empty}>
+            <Ionicons name={tab === 'mine' ? 'car-outline' : 'checkmark-done-outline'} size={40} color={DriverColors.muted} />
+            <Text style={driverText.muted}>
+              {tab === 'mine'
+                ? 'Aucune course pour le moment. Regardez l’onglet « À prendre ».'
+                : 'Aucune réservation sans chauffeur pour le moment.'}
+            </Text>
+          </View>
+        )}
+
+        {list.map((t) => {
+          const stage = tripStage(t);
           return (
             <Pressable
               key={t.id}
               onPress={() => router.push({ pathname: '/driver/[id]', params: { id: t.id } })}
-              style={({ pressed }) => [styles.card, t.status === 'in_progress' && styles.cardActive, pressed && { opacity: 0.9 }]}
+              style={({ pressed }) => pressed && { opacity: 0.9 }}
             >
-              <View style={styles.rowBetween}>
-                <Text style={styles.title} numberOfLines={1}>
-                  {tripTitle(t)}
+              <DriverCard highlight={stage === 'in_progress' || stage === 'en_route' || stage === 'arrived'}>
+                <View style={styles.rowBetween}>
+                  <Text style={[driverText.title, styles.flex1]} numberOfLines={1}>
+                    {tripTitle(t)}
+                  </Text>
+                  <Ionicons name="chevron-forward" size={18} color={DriverColors.muted} />
+                </View>
+                <View style={styles.badges}>
+                  <DriverBadge label={STAGE_LABELS[stage]} tone={STAGE_TONE[stage]} />
+                  {stage !== 'completed' && (
+                    <DriverBadge
+                      label={isApproved(t) ? 'Paiement confirmé' : 'Paiement en attente'}
+                      tone={isApproved(t) ? 'accent' : 'warning'}
+                    />
+                  )}
+                </View>
+                <Text style={driverText.muted}>
+                  {formatBusinessDateTime(t.start_at, offset)} · {t.kind === 'ride' ? 'course' : `${t.duration_hours} h`} · {t.model_name}
+                  {t.plate_number ? ` · ${t.plate_number}` : ''}
                 </Text>
-                <Text style={[styles.badge, { color: st.color, backgroundColor: st.bg }]}>{st.label}</Text>
-              </View>
-              <Text style={styles.muted}>
-                {formatBusinessDateTime(t.start_at, offset)} · {t.model_name}
-                {t.plate_number ? ` · ${t.plate_number}` : ''}
-              </Text>
-              <Text style={styles.muted} numberOfLines={1}>
-                Prise en charge : {t.pickup_address}
-              </Text>
+                <Text style={driverText.muted} numberOfLines={1}>
+                  Prise en charge : {t.pickup_address}
+                </Text>
+                {!t.is_mine && <Text style={driverText.strong}>{formatPrice(t.total_price, currency)}</Text>}
+              </DriverCard>
             </Pressable>
           );
         })}
@@ -102,18 +164,47 @@ export default function DriverTripsScreen() {
   );
 }
 
+function TabButton({ label, count, active, onPress }: { label: string; count: number; active: boolean; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={[styles.tab, active && styles.tabActive]} accessibilityState={{ selected: active }}>
+      <Text style={[styles.tabText, active && styles.tabTextActive]}>{label}</Text>
+      {count > 0 && (
+        <View style={[styles.count, active && styles.countActive]}>
+          <Text style={[styles.countText, active && styles.countTextActive]}>{count}</Text>
+        </View>
+      )}
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
-  flex: { flex: 1, backgroundColor: Colors.background },
-  inner: { width: '100%', maxWidth: 520, alignSelf: 'center', paddingHorizontal: Spacing.lg },
+  flex: { flex: 1, backgroundColor: DriverColors.bg },
+  flex1: { flex: 1 },
+  inner: { width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: Spacing.lg },
+  header: { flexDirection: 'row', alignItems: 'center', paddingVertical: Spacing.md },
+  kicker: { fontFamily: Fonts.medium, fontSize: 13, color: DriverColors.accent },
+  hello: { fontFamily: Fonts.bold, fontSize: 22, color: DriverColors.text },
+  iconButton: { width: 42, height: 42, borderRadius: Radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: DriverColors.card },
+  tabs: { flexDirection: 'row', gap: Spacing.sm, paddingBottom: Spacing.md },
+  tab: {
+    flex: 1,
+    flexDirection: 'row',
+    gap: 6,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: Radius.md,
+    backgroundColor: DriverColors.card,
+  },
+  tabActive: { backgroundColor: DriverColors.accent },
+  tabText: { fontFamily: Fonts.semibold, fontSize: 14, color: DriverColors.muted },
+  tabTextActive: { color: DriverColors.onAccent },
+  count: { minWidth: 22, height: 22, paddingHorizontal: 6, borderRadius: Radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: DriverColors.cardBorder },
+  countActive: { backgroundColor: DriverColors.onAccent },
+  countText: { fontFamily: Fonts.semibold, fontSize: 12, color: DriverColors.text },
+  countTextActive: { color: DriverColors.accent },
   content: { gap: Spacing.md, paddingBottom: Spacing.xl },
-  tip: { flexDirection: 'row', gap: Spacing.sm, alignItems: 'flex-start', padding: Spacing.md, borderRadius: Radius.md, backgroundColor: '#E3F2FC' },
-  tipText: { flex: 1, fontFamily: Fonts.regular, fontSize: 13, lineHeight: 19, color: Colors.primaryDark },
-  empty: { alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.xl },
-  emptyText: { fontFamily: Fonts.regular, fontSize: 14, color: Colors.textMuted },
-  card: { gap: 4, padding: Spacing.md, borderRadius: Radius.lg, backgroundColor: Colors.white, borderWidth: 1, borderColor: Colors.border },
-  cardActive: { borderColor: Colors.success, borderWidth: 1.5 },
-  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.sm },
-  title: { flex: 1, fontFamily: Fonts.semibold, fontSize: 15, color: Colors.text },
-  badge: { fontFamily: Fonts.semibold, fontSize: 11, paddingHorizontal: 8, paddingVertical: 2, borderRadius: Radius.pill, overflow: 'hidden' },
-  muted: { fontFamily: Fonts.regular, fontSize: 13, color: Colors.textMuted },
+  empty: { alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.xl },
+  rowBetween: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
 });

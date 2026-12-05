@@ -35,10 +35,12 @@ export default function RootLayout() {
 }
 
 function RootNavigator() {
-  const { session, initializing } = useAuth();
+  const { session, profile, initializing } = useAuth();
   if (initializing) return null; // wait until we know if the user is logged in
 
   const loggedIn = !!session;
+  // Driver accounts only see the driver space (their own dark green view)
+  const driver = profile?.role === 'driver';
   return (
     <Stack screenOptions={{ headerShown: false }}>
       {/* Welcome: open to everyone. Logged-in users are sent to /home from there,
@@ -60,8 +62,13 @@ function RootNavigator() {
         <Stack.Screen name="register" />
       </Stack.Protected>
 
-      {/* Logged-in users: the app */}
+      {/* Driver space: driver accounts (and partners opening a trip they drive) */}
       <Stack.Protected guard={loggedIn}>
+        <Stack.Screen name="driver" />
+      </Stack.Protected>
+
+      {/* Logged-in clients: the app */}
+      <Stack.Protected guard={loggedIn && !driver}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="vehicles/index" />
         <Stack.Screen name="vehicles/[id]" />
@@ -70,8 +77,6 @@ function RootNavigator() {
         <Stack.Screen name="partner/vehicle-form" />
         <Stack.Screen name="partner/vehicle/[id]" />
         <Stack.Screen name="partner/mission/[id]" />
-        <Stack.Screen name="driver/index" />
-        <Stack.Screen name="driver/[id]" />
         <Stack.Screen name="payment/[id]" />
         <Stack.Screen name="reservation/[id]" />
         <Stack.Screen name="account/info" />
