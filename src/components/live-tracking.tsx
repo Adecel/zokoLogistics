@@ -1,22 +1,28 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { StyleSheet, Text, View } from 'react-native';
 import { Colors, Fonts, Radius, Spacing } from '../constants/zoko';
-import { sinceLabel, toMapData, type Tracking } from '../lib/tracking';
+import { sinceLabel, toMapData, tripWords, type Tracking } from '../lib/tracking';
 import { LiveMap } from './live-map';
 
-const STATUS: Record<Tracking['status'], { label: string; color: string }> = {
-  pending: { label: 'En attente de confirmation', color: Colors.warning },
-  confirmed: { label: 'Le chauffeur arrive', color: Colors.primary },
-  in_progress: { label: 'Course en cours', color: Colors.success },
-  completed: { label: 'Arrivé à destination', color: Colors.textMuted },
-  cancelled: { label: 'Course annulée', color: Colors.danger },
-  rejected: { label: 'Course annulée', color: Colors.danger },
-  no_show: { label: 'Course annulée', color: Colors.danger },
-};
+function statusOf(t: Tracking): { label: string; color: string } {
+  const { ride } = tripWords(t);
+  switch (t.status) {
+    case 'pending':
+      return { label: 'En attente de confirmation', color: Colors.warning };
+    case 'confirmed':
+      return { label: ride || t.with_driver ? 'Le chauffeur arrive' : 'Location confirmée', color: Colors.primary };
+    case 'in_progress':
+      return { label: ride ? 'Course en cours' : 'Location en cours', color: Colors.success };
+    case 'completed':
+      return { label: ride ? 'Arrivé à destination' : 'Location terminée', color: Colors.textMuted };
+    default:
+      return { label: ride ? 'Course annulée' : 'Réservation annulée', color: Colors.danger };
+  }
+}
 
 // Map + trip summary, shared by the client screen and the public tracking page
 export function LiveTracking({ tracking, now, mapHeight = 280 }: { tracking: Tracking; now: number; mapHeight?: number }) {
-  const st = STATUS[tracking.status];
+  const st = statusOf(tracking);
   const since = sinceLabel(tracking.last?.recorded_at, now);
   const stale = tracking.last ? now - new Date(tracking.last.recorded_at).getTime() > 2 * 60_000 : false;
 
@@ -33,11 +39,11 @@ export function LiveTracking({ tracking, now, mapHeight = 280 }: { tracking: Tra
       ) : (
         <View style={styles.ended}>
           <Ionicons name="flag-outline" size={28} color={Colors.textMuted} />
-          <Text style={styles.endedText}>Le suivi de cette course est terminé.</Text>
+          <Text style={styles.endedText}>Le suivi de ce trajet est terminé.</Text>
         </View>
       )}
       {tracking.active && stale && (
-        <Text style={styles.warning}>Dernière position reçue {since} : le téléphone du chauffeur n’a peut-être plus de réseau.</Text>
+        <Text style={styles.warning}>Dernière position reçue {since} : le téléphone {tracking.last?.source === 'client' ? 'du client' : 'du chauffeur'} n’a peut-être plus de réseau, ou l’application est fermée.</Text>
       )}
 
       {tracking.active && (

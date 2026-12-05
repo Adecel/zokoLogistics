@@ -44,7 +44,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Zoko utilise votre position pendant une course, pour que le client et ses proches puissent suivre le trajet."
+          "locationWhenInUsePermission": "Zoko utilise votre position pendant un trajet (course ou location), pour que le trajet puisse être suivi en direct par le client et ses proches."
         }
       ]
     ],

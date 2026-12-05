@@ -1,3 +1,4 @@
+import { offsetMinutes } from '../constants/dates';
 import { NOT_CONFIGURED } from './catalog';
 import { createCachedQuery } from './cached-query';
 import { isSupabaseConfigured, supabase } from './supabase';
@@ -25,7 +26,8 @@ export type Settings = {
   payment_methods: PaymentMethodSetting[];
   payment_note: string;
   rides_enabled: boolean;
-  ride_hours: { start: string; end: string };
+  night_hours: { start: string; end: string }; // e.g. 22:00 → 06:00 (may cross midnight)
+  night_notice: string;
   ride_pickup_minutes: number;
   ride_ai_estimates_enabled: boolean;
   public_web_url: string;
@@ -56,7 +58,7 @@ const DEFAULTS: Settings = {
   support_whatsapp: '',
   min_days_ahead: 1,
   max_days_ahead: 30,
-  booking_hours: { start: '06:00', end: '20:00', step_minutes: 30 },
+  booking_hours: { start: '00:00', end: '23:30', step_minutes: 30 },
   included_fuel_liters: 0,
   free_cancel_until_days_before: 1,
   same_day_cancel_refund_pct: 0,
@@ -68,7 +70,9 @@ const DEFAULTS: Settings = {
   payment_methods: [],
   payment_note: '',
   rides_enabled: false,
-  ride_hours: { start: '06:00', end: '22:00' },
+  night_hours: { start: '22:00', end: '06:00' },
+  night_notice:
+    'Il est tard : moins de chauffeurs sont disponibles à cette heure. La confirmation peut prendre un peu plus de temps, nous cherchons le prochain chauffeur disponible et vous prévenons dès qu’il est attribué.',
   ride_pickup_minutes: 20,
   ride_ai_estimates_enabled: true,
   public_web_url: 'https://zoko.expo.app',
@@ -97,4 +101,19 @@ export function useSettings() {
 // Cash accepted? (Paramètres > Paiement > Espèces). When off, rides are paid in the app.
 export function cashEnabled(settings: Pick<Settings, 'payment_methods'> | null | undefined) {
   return !!settings?.payment_methods.some((m) => m.method === 'cash' && m.enabled);
+}
+
+// Night (Paramètres > Nuit): rides and rentals stay open, but the client is told
+// that finding a driver can take longer. "HH:MM" in the company's time zone.
+export function isNightTime(time: string, night: Settings['night_hours'] | null | undefined) {
+  if (!night?.start || !night?.end || night.start === night.end) return false;
+  return night.start < night.end ? time >= night.start && time < night.end : time >= night.start || time < night.end;
+}
+
+// Is this moment (ISO timestamp, or now) at night, in the company's time zone?
+export function isNightAt(settings: Pick<Settings, 'night_hours' | 'utc_offset'>, iso?: string | null) {
+  const ms = (iso ? new Date(iso).getTime() : Date.now()) + offsetMinutes(settings.utc_offset) * 60_000;
+  const d = new Date(ms);
+  const time = `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
+  return isNightTime(time, settings.night_hours);
 }

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LoadError, Loading } from '../../components/load-state';
+import { NightNotice } from '../../components/night-notice';
 import { Segmented } from '../../components/pickers';
 import { ScreenHeader } from '../../components/screen-header';
 import { VehicleImage } from '../../components/vehicle-image';
@@ -16,7 +17,7 @@ import { useAuth } from '../../lib/auth';
 import { useCatalog } from '../../lib/catalog';
 import { formatPhone, phoneDigits } from '../../lib/phone';
 import { citiesOf, fetchRideQuote, requestRideEstimate, useRideZones, type RideQuote } from '../../lib/rides';
-import { cashEnabled, useSettings, type Settings } from '../../lib/settings';
+import { cashEnabled, isNightAt, useSettings, type Settings } from '../../lib/settings';
 import { supabase } from '../../lib/supabase';
 
 type Field = 'from' | 'to' | 'pickup' | 'phone' | 'vehicle' | 'form';
@@ -172,6 +173,8 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
         </Text>
       </View>
 
+      {isNightAt(settings) && <NightNotice settings={settings} />}
+
       <View style={styles.card}>
         {cities.length > 1 && <Segmented options={cities.map((c) => ({ value: c, label: c }))} value={city} onChange={changeCity} />}
         <ZonePicker
@@ -295,8 +298,7 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
       </View>
       <ZokoButton title="Commander la course" onPress={submit} loading={submitting} />
       <Text style={styles.hint}>
-        Courses de {settings.ride_hours.start} à {settings.ride_hours.end}. Un agent confirme et vous attribue un véhicule et un
-        chauffeur ; vous recevez une notification.
+        Courses 24 h/24, 7 j/7. Un agent confirme et vous attribue un véhicule et un chauffeur ; vous recevez une notification.
       </Text>
     </ScrollView>
   );

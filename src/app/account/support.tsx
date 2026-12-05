@@ -32,7 +32,7 @@ export default function SupportScreen() {
 
   const rules = [
     `Réservation au moins ${settings.min_days_ahead} jour(s) à l’avance, jusqu’à ${settings.max_days_ahead} jours.`,
-    `Départs entre ${settings.booking_hours.start} et ${settings.booking_hours.end}.`,
+    `Courses et locations 24 h/24. De ${settings.night_hours.start} à ${settings.night_hours.end}, la confirmation peut prendre un peu plus de temps.`,
     ...(settings.included_fuel_liters > 0
       ? [`${settings.included_fuel_liters} L de carburant inclus ; au-delà, le carburant est à votre charge.`]
       : []),

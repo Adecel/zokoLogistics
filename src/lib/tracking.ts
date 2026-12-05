@@ -3,14 +3,15 @@ import type { MapData } from './map-html';
 import type { Settings } from './settings';
 import { supabase } from './supabase';
 
-// Live trip tracking: the driver's phone sends its position; the client (and
-// anyone with the shared link) reads it with trip_tracking(token).
+// Live trip tracking: the driver's phone and/or the client's phone send their position;
+// the client (and anyone with the shared link) reads it with trip_tracking(token).
 
 export type Tracking = {
   reference: string;
   status: 'pending' | 'confirmed' | 'in_progress' | 'completed' | 'cancelled' | 'rejected' | 'no_show';
   active: boolean;
   kind?: 'rental' | 'ride';
+  with_driver?: boolean;
   from_zone?: string | null;
   to_zone?: string | null;
   pickup_address?: string;
@@ -22,7 +23,14 @@ export type Tracking = {
   plate?: string | null;
   color?: string | null;
   driver?: string | null;
-  last?: { lat: number; lng: number; heading: number | null; speed: number | null; recorded_at: string } | null;
+  last?: {
+    lat: number;
+    lng: number;
+    heading: number | null;
+    speed: number | null;
+    recorded_at: string;
+    source?: 'driver' | 'client';
+  } | null;
   trail?: [number, number][];
 };
 
@@ -42,6 +50,16 @@ export function toMapData(t: Tracking | null): MapData {
 }
 
 // Public link anyone can open in a browser (no account needed)
+// Words for the trip: a ride, a rental with a driver, or a rental the client drives
+export function tripWords(t: Pick<Tracking, 'kind' | 'with_driver'>) {
+  const ride = t.kind === 'ride';
+  return {
+    ride,
+    noun: ride ? 'Course' : 'Réservation',
+    title: ride ? 'Suivi de course en direct' : 'Suivi de trajet en direct',
+  };
+}
+
 export function trackingUrl(settings: Pick<Settings, 'public_web_url'>, token: string) {
   const base = (settings.public_web_url || 'https://zoko.expo.app').replace(/\/+$/, '');
   return `${base}/suivi/${token}`;

@@ -12,6 +12,7 @@ import {
   type ReservationStatus,
 } from '../../../../lib/admin/labels';
 import { unwrap, useLoad } from '../../../../lib/admin/use-load';
+import { isNightAt, useSettings } from '../../../../lib/settings';
 import { supabase } from '../../../../lib/supabase';
 
 type Filter = 'all' | 'pending' | 'confirmed' | 'in_progress' | 'past' | 'cancelled';
@@ -56,6 +57,7 @@ export default function ReservationsScreen() {
 }
 
 function ReservationsList() {
+  const { settings } = useSettings();
   const params = useLocalSearchParams<{ status?: string; kind?: string }>();
   const wide = useIsWide();
   const [filter, setFilter] = useState<Filter>(
@@ -161,6 +163,9 @@ function ReservationsList() {
                 </View>
                 <View style={[ui.gapSm, { alignItems: 'flex-end' }]}>
                   <Badge label={st.label} tone={st.tone} />
+                  {settings && ['pending', 'confirmed'].includes(r.status) && isNightAt(settings, r.start_at) ? (
+                    <Badge label="🌙 Nuit" tone="warning" />
+                  ) : null}
                   {r.kind === 'ride' ? <Badge label="Course" tone="info" /> : <Badge label={ps.label} tone={ps.tone} />}
                 </View>
               </ListRow>
