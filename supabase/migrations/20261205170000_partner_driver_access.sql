@@ -2,7 +2,7 @@
 -- Accès chauffeur des partenaires : notification et demande
 --
 --  - Quand le gérant crée (ou change) l'accès chauffeur d'un partenaire,
---    le compte client du partenaire reçoit une notification avec l'e-mail
+--     le compte client du partenaire reçoit une notification avec l'e-mail
 --    de connexion (jamais le mot de passe : le gérant le lui communique).
 --  - Depuis son compte client (onglet Partenaire), le partenaire qui conduit
 --    peut demander son accès chauffeur, ou le redemander (mot de passe
