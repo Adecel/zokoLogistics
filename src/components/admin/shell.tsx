@@ -9,6 +9,7 @@ import { can, ROLE_LABELS, type Permission } from '../../lib/admin/roles';
 import { useAuth } from '../../lib/auth';
 import { ZokoLogo } from '../zoko-logo';
 import { usePresenceHeartbeat } from '../../lib/admin/presence';
+import { useTeamChatUnread } from '../../lib/admin/team-chat';
 import { NotificationsBell } from './notifications-panel';
 import { Avatar, Empty, useIsWide, type IconName } from './ui';
 
@@ -24,6 +25,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: '/admin/reservations', label: 'Réservations', icon: 'calendar-outline', permission: 'reservations' },
       { href: '/admin/payments', label: 'Paiements', icon: 'wallet-outline', permission: 'payments' },
       { href: '/admin/rides', label: 'Courses', icon: 'navigate-outline', permission: 'rides' },
+      { href: '/admin/messages', label: 'Équipe & messages', icon: 'chatbubbles-outline', permission: 'team_chat' },
     ],
   },
   {
@@ -108,6 +110,8 @@ function SidebarContent({ pathname, onNavigate, onClose }: { pathname: string; o
   const groups = NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((n) => can(profile?.role, n.permission)) })).filter(
     (g) => g.items.length > 0,
   );
+  // Unread internal messages: badge on « Équipe & messages »
+  const { unread: chatUnread } = useTeamChatUnread(can(profile?.role, 'team_chat'));
 
   return (
     <LinearGradient colors={[Colors.navy, '#103B6B']} style={styles.fill}>
@@ -154,6 +158,11 @@ function SidebarContent({ pathname, onNavigate, onClose }: { pathname: string; o
                     <Text style={[styles.navText, active && styles.navTextActive]} numberOfLines={1}>
                       {item.label}
                     </Text>
+                    {item.href === '/admin/messages' && chatUnread > 0 && (
+                      <View style={styles.navBadge}>
+                        <Text style={styles.navBadgeText}>{chatUnread > 99 ? '99+' : chatUnread}</Text>
+                      </View>
+                    )}
                   </Pressable>
                 );
               })}
@@ -244,6 +253,8 @@ const styles = StyleSheet.create({
   navIcon: { width: 32, height: 32, borderRadius: Radius.sm + 2, alignItems: 'center', justifyContent: 'center' },
   navIconActive: { backgroundColor: Colors.primary },
   navText: { flex: 1, fontFamily: Fonts.medium, fontSize: 14, color: '#D3DEEB' },
+  navBadge: { minWidth: 20, height: 20, paddingHorizontal: 6, borderRadius: Radius.pill, backgroundColor: Colors.danger, alignItems: 'center', justifyContent: 'center' },
+  navBadgeText: { fontFamily: Fonts.semibold, fontSize: 11, color: Colors.white },
   navTextActive: { fontFamily: Fonts.semibold, color: Colors.white },
 
   userCard: {
