@@ -45,6 +45,7 @@ export type Permission =
   | 'reports'
   | 'settings'
   | 'team' // access requests and roles
+  | 'team_chat' // see the whole team (presence) and internal chat
   | 'delete'; // delete anything
 
 const PERMISSIONS: Record<Permission, Role[]> = {
@@ -63,6 +64,7 @@ const PERMISSIONS: Record<Permission, Role[]> = {
   reports: ['admin', 'accountant'],
   settings: ['admin', 'manager'],
   team: ['admin'],
+  team_chat: ['admin', 'manager', 'accountant', 'agent'],
   delete: ['admin'],
 };
 
