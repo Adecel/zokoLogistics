@@ -5,7 +5,8 @@ import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Colors, Fonts, Radius, Spacing } from '../../constants/zoko';
 import { formatDateTime } from '../../lib/admin/labels';
 import { fetchTeamPresence, PRESENCE_COLORS, presenceOf, type TeamMember } from '../../lib/admin/presence';
-import { ROLE_LABELS } from '../../lib/admin/roles';
+import { can, ROLE_LABELS } from '../../lib/admin/roles';
+import { useAuth } from '../../lib/auth';
 import { errorMessage } from '../../lib/admin/use-load';
 import { useNotifications, type AppNotification, type DriverHelpData } from '../../lib/notifications';
 import { phoneDigits } from '../../lib/phone';
@@ -41,17 +42,18 @@ export function NotificationsBell({ color = Colors.navy }: { color?: string }) {
   const { items, unread, markRead, markAllRead } = useNotifications();
   const [open, setOpen] = useState(false);
   const [help, setHelp] = useState<(AppNotification & { data: DriverHelpData }) | null>(null);
+  const [detail, setDetail] = useState<AppNotification | null>(null);
   const { team, now } = useTeam(open || !!help);
+  // The manager has no access to reservations: the notification opens in a window instead
+  const { profile } = useAuth();
+  const canOpenReservation = can(profile?.role, 'reservations');
 
   function press(n: AppNotification) {
     markRead(n.id);
-    if (isHelp(n)) {
-      setOpen(false);
-      setHelp(n);
-    } else if (n.reservation_id) {
-      setOpen(false);
-      router.navigate(`/admin/reservations/${n.reservation_id}` as Href);
-    }
+    setOpen(false);
+    if (isHelp(n)) setHelp(n);
+    else if (n.reservation_id && canOpenReservation) router.navigate(`/admin/reservations/${n.reservation_id}` as Href);
+    else setDetail(n);
   }
 
   return (
@@ -86,14 +88,22 @@ export function NotificationsBell({ color = Colors.navy }: { color?: string }) {
                 {n.body ? <Text style={ui.small}>{n.body}</Text> : null}
                 <Text style={styles.time}>{formatDateTime(n.created_at)}</Text>
               </View>
-              {isHelp(n) || n.reservation_id ? <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} /> : null}
+              <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
             </Pressable>
             {isHelp(n) && <TeamDropdown team={team} now={now} />}
           </View>
         ))}
       </Sheet>
 
-      <DriverHelpSheet notification={help} team={team} now={now} onClose={() => setHelp(null)} />
+      <DriverHelpSheet notification={help} team={team} now={now} canOpenReservation={canOpenReservation} onClose={() => setHelp(null)} />
+
+      <Sheet visible={!!detail} title={detail?.title ?? 'Notification'} onClose={() => setDetail(null)}>
+        {detail?.body ? <Text style={ui.body}>{detail.body}</Text> : null}
+        {detail ? <Text style={ui.small}>{formatDateTime(detail.created_at)}</Text> : null}
+        {detail?.reservation_id && !canOpenReservation ? (
+          <Notice text="Le détail des réservations est géré par les agents et Finance. Contactez-les depuis « Équipe & messages » si besoin." />
+        ) : null}
+      </Sheet>
     </>
   );
 }
@@ -170,11 +180,13 @@ function DriverHelpSheet({
   notification: n,
   team,
   now,
+  canOpenReservation,
   onClose,
 }: {
   notification: (AppNotification & { data: DriverHelpData }) | null;
   team: TeamMember[] | null;
   now: number;
+  canOpenReservation: boolean;
   onClose: () => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -207,7 +219,7 @@ function DriverHelpSheet({
       title="Un chauffeur a besoin de votre aide"
       onClose={onClose}
       footer={
-        n.reservation_id ? (
+        n.reservation_id && canOpenReservation ? (
           <Button
             title="Ouvrir la réservation"
             variant="ghost"
