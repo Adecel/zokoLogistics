@@ -30,6 +30,7 @@ import {
   type PaymentStatus,
 } from '../../../lib/admin/labels';
 import { errorMessage, unwrap, useLoad } from '../../../lib/admin/use-load';
+import { cashEnabled, useSettings } from '../../../lib/settings';
 import { supabase } from '../../../lib/supabase';
 
 type Row = {
@@ -59,6 +60,8 @@ function Payments() {
   const confirm = useConfirm();
   const [status, setStatus] = useState<PaymentStatus | 'all'>('pending');
   const [method, setMethod] = useState<PaymentMethod | 'all'>('all');
+  const { settings } = useSettings();
+  const cash = cashEnabled(settings); // « Espèces » filter only while cash is accepted
   const [search, setSearch] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const [proofUrl, setProofUrl] = useState<string | null>(null);
@@ -133,7 +136,9 @@ function Payments() {
           label="Moyen"
           options={[
             { value: 'all', label: 'Tous' },
-            ...(Object.keys(PAYMENT_METHODS) as PaymentMethod[]).map((m) => ({ value: m, label: PAYMENT_METHODS[m] })),
+            ...(Object.keys(PAYMENT_METHODS) as PaymentMethod[])
+              .filter((m) => cash || m !== 'cash')
+              .map((m) => ({ value: m, label: PAYMENT_METHODS[m] })),
           ]}
           value={method}
           onChange={setMethod}

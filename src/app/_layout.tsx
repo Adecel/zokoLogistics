@@ -10,6 +10,7 @@ import {
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { AuthProvider, useAuth } from '../lib/auth';
+import { LocationSharingProvider } from '../lib/location-sharing';
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
@@ -25,8 +26,10 @@ export default function RootLayout() {
 
   return (
     <AuthProvider>
-      <StatusBar style="dark" />
-      <RootNavigator />
+      <LocationSharingProvider>
+        <StatusBar style="dark" />
+        <RootNavigator />
+      </LocationSharingProvider>
     </AuthProvider>
   );
 }

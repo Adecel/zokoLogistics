@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LoadError, Loading } from '../../components/load-state';
+import { NightNotice } from '../../components/night-notice';
 import { DriverPicker, type Driver, type DriversState } from '../../components/driver-picker';
 import { DayPicker, Segmented, TimePicker } from '../../components/pickers';
 import { VehicleImage } from '../../components/vehicle-image';
@@ -15,7 +16,7 @@ import { Colors, Fonts, Radius, Spacing } from '../../constants/zoko';
 import { useAuth } from '../../lib/auth';
 import { useCatalog, type CatalogVehicle } from '../../lib/catalog';
 import { formatPhone, phoneDigits } from '../../lib/phone';
-import { useSettings, type Settings } from '../../lib/settings';
+import { isNightTime, useSettings, type Settings } from '../../lib/settings';
 import { supabase } from '../../lib/supabase';
 
 // edit = id of an existing reservation to modify
@@ -378,8 +379,9 @@ function BookingForm({ vehicle, settings, params, existing }: FormProps) {
 
       {/* Time */}
       <Field label="Heure de début">
-        <TimePicker slots={slots} value={time} onChange={setTime} />
+        <TimePicker slots={slots} value={time} onChange={setTime} isNight={(t) => isNightTime(t, settings.night_hours)} />
       </Field>
+      {time && isNightTime(time, settings.night_hours) ? <NightNotice settings={settings} withDriver={withDriver} /> : null}
 
       {/* Duration */}
       <Field label="Durée">

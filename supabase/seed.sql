@@ -20,7 +20,7 @@ insert into public.app_settings (key, value, is_public, description) values
   -- Règles de réservation
   ('min_days_ahead',                '1',                     true,  'Réservation au moins N jour(s) à l''avance'),
   ('max_days_ahead',                '30',                    true,  'Réservation au plus N jours à l''avance'),
-  ('booking_hours',                 '{"start": "06:00", "end": "20:00", "step_minutes": 30}', true,
+  ('booking_hours',                 '{"start": "00:00", "end": "23:30", "step_minutes": 30}', true,
                                                                     'Heures de début possibles et pas (minutes)'),
   ('included_fuel_liters',          '5',                     true,  'Carburant inclus ; au-delà, à la charge du client'),
   ('free_cancel_until_days_before', '1',                     true,  'Annulation remboursée intégralement jusqu''à N jour(s) avant'),
@@ -57,7 +57,10 @@ insert into public.app_settings (key, value, is_public, description) values
 
   -- Courses immédiates (prix forfaitaires par zone)
   ('rides_enabled',       'true',                                     true, 'Courses : proposées aux clients (true / false)'),
-  ('ride_hours',          '{"start": "06:00", "end": "22:00"}',       true, 'Courses : heures où un client peut commander'),
+  -- Service 24 h/24 : la nuit, le client est prévenu que la confirmation peut prendre plus de temps
+  ('night_hours',         '{"start": "22:00", "end": "06:00"}',       true, 'Nuit : plage où le client est prévenu que la confirmation peut prendre plus de temps'),
+  ('night_notice',        '"Il est tard : moins de chauffeurs sont disponibles à cette heure. La confirmation peut prendre un peu plus de temps, nous cherchons le prochain chauffeur disponible et vous prévenons dès qu''il est attribué."',
+                                                                    true, 'Nuit : message affiché au client (course ou location avec chauffeur)'),
   ('ride_pickup_minutes', '20',                                       true, 'Courses : minutes pour que le chauffeur arrive (ajoutées au blocage du véhicule)'),
   ('public_web_url', '"https://zoko.expo.app"',                      true, 'Adresse du site (liens de suivi partagés)'),
   ('ride_ai_estimates_enabled', 'true',                               true, 'Courses : prix estimé par IA pour les trajets sans prix (true / false)'),

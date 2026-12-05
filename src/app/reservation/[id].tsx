@@ -11,8 +11,10 @@ import { formatPrice } from '../../constants/vehicles';
 import { Colors, Fonts, Radius, Spacing } from '../../constants/zoko';
 import { useCatalog } from '../../lib/catalog';
 import { LiveTracking } from '../../components/live-tracking';
-import { trackingUrl, useTracking } from '../../lib/tracking';
-import { cashEnabled, useSettings, type Settings } from '../../lib/settings';
+import { canShareLocation, useLocationSharing } from '../../lib/location-sharing';
+import { sinceLabel, trackingUrl, useTracking } from '../../lib/tracking';
+import { cashEnabled, isNightAt, useSettings, type Settings } from '../../lib/settings';
+import { NightNotice } from '../../components/night-notice';
 import { supabase } from '../../lib/supabase';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -301,14 +303,16 @@ function StatusView({
 
   const paymentPending = payments.some((p) => p.kind === 'payment' && p.status === 'pending');
   const verifiedPayment = payments.find((p) => p.kind === 'payment' && p.status === 'succeeded');
-  const cashPending = payments.some((p) => p.kind === 'payment' && p.status === 'pending' && p.method === 'cash');
+  // Cash wording only while cash is accepted (Paramètres > Paiement); otherwise a pending cash payment reads as « en vérification »
+  const cashOn = cashEnabled(settings);
+  const cashPending = cashOn && payments.some((p) => p.kind === 'payment' && p.status === 'pending' && p.method === 'cash');
   const head = headline(r, paymentPending, cashPending);
   const color = KIND_COLORS[head.kind];
   const stopped = ['cancelled', 'rejected', 'no_show'].includes(r.status);
 
   const ride = r.kind === 'ride';
   // A ride is paid to the driver only when cash is accepted; otherwise in the app, like a rental
-  const payDriver = ride && cashEnabled(settings);
+  const payDriver = ride && cashOn;
   const canPay = !payDriver && !stopped && r.status !== 'completed' && r.balance > 0 && !paymentPending;
   const canCancel = ['pending', 'confirmed'].includes(r.status) && (ride || new Date(r.start_at) > new Date());
 
@@ -392,6 +396,9 @@ function StatusView({
           </View>
         </View>
 
+        {/* Night request still waiting: finding a driver can take longer */}
+        {r.status === 'pending' && isNightAt(settings, r.start_at) && <NightNotice settings={settings} withDriver={r.with_driver} />}
+
         {canPay && (
           <ZokoButton title="Payer maintenant" onPress={() => router.push({ pathname: '/payment/[id]', params: { id: r.id } })} />
         )}
@@ -450,9 +457,9 @@ function StatusView({
           )}
         </View>
 
-        {/* Live tracking (with a driver, once confirmed) */}
-        {r.with_driver && (r.status === 'confirmed' || r.status === 'in_progress') && (
-          <LiveSection reservationId={r.id} settings={settings} />
+        {/* Live tracking: the driver's phone (once confirmed) and/or the client's own phone (during the trip) */}
+        {((r.with_driver && (r.status === 'confirmed' || r.status === 'in_progress')) || canShareLocation(r)) && (
+          <LiveSection reservation={r} settings={settings} />
         )}
 
         {/* Progress */}
@@ -512,7 +519,7 @@ function StatusView({
                 {p.status === 'succeeded'
                   ? 'vérifié'
                   : p.status === 'pending'
-                    ? p.method === 'cash'
+                    ? p.method === 'cash' && cashOn
                       ? 'à régler au départ'
                       : 'en vérification'
                     : 'refusé'}
@@ -565,38 +572,89 @@ function StatusView({
   );
 }
 
-// Live position of the vehicle + link the client can send to a relative
-function LiveSection({ reservationId, settings }: { reservationId: string; settings: Settings }) {
+// Live position of the vehicle + the client's own position sharing + link to send to relatives
+function LiveSection({ reservation: r, settings }: { reservation: Reservation; settings: Settings }) {
   const [token, setToken] = useState<string | null>(null);
   const { tracking, now } = useTracking(token);
+  const sharing = useLocationSharing();
+  const mine = sharing.reservationId === r.id; // this trip is shared from my phone
+  const otherTrip = !!sharing.reservationId && !mine;
+  const canShare = canShareLocation(r, now);
+  const ride = r.kind === 'ride';
 
   useFocusEffect(
     useCallback(() => {
       supabase
         .from('reservations')
         .select('tracking_token')
-        .eq('id', reservationId)
+        .eq('id', r.id)
         .maybeSingle()
         .then(({ data }) => setToken((data as { tracking_token: string } | null)?.tracking_token ?? null));
-    }, [reservationId]),
+    }, [r.id]),
   );
 
   async function share() {
     if (!token) return;
     const url = trackingUrl(settings, token);
-    await Share.share({ message: `Suivez ma course Zoko en direct : ${url}`, url });
+    await Share.share({ message: `Suivez mon trajet Zoko en direct : ${url}`, url });
   }
+
+  const status = !mine
+    ? null
+    : sharing.state === 'asking'
+      ? 'Activation de la localisation…'
+      : sharing.state === 'on'
+        ? `Votre position est partagée${sharing.sentAt ? ` (envoyée ${sinceLabel(sharing.sentAt, now)})` : ''}`
+        : sharing.state === 'error'
+          ? (sharing.error ?? 'Position indisponible pour le moment.')
+          : null;
+  // Shown after sharing stopped by itself (permission refused, trip over…)
+  const stoppedNotice =
+    !sharing.reservationId && (sharing.state === 'denied' || sharing.state === 'error')
+      ? sharing.state === 'denied'
+        ? 'Localisation refusée : autorisez-la dans les réglages du téléphone pour partager votre position.'
+        : sharing.error
+      : null;
+
+  const empty = r.with_driver
+    ? 'La position du véhicule s’affichera ici dès que le chauffeur, ou vous-même, partagez le trajet.'
+    : 'Partagez votre position pour suivre votre trajet en direct et le montrer à vos proches.';
 
   return (
     <View style={styles.card}>
       <Text style={styles.cardTitle}>Suivi en direct</Text>
-      {tracking ? (
-        <LiveTracking tracking={tracking} now={now} />
-      ) : (
-        <Text style={styles.muted}>La position du véhicule s’affichera ici dès que le chauffeur partage son trajet.</Text>
+      {tracking?.last ? <LiveTracking tracking={tracking} now={now} /> : <Text style={styles.muted}>{empty}</Text>}
+
+      {canShare && (
+        <>
+          {status ? (
+            <View style={[styles.sharing, mine && sharing.state === 'on' ? styles.sharingOn : sharing.state === 'error' ? styles.sharingOff : null]}>
+              <Ionicons
+                name={sharing.state === 'on' ? 'radio' : sharing.state === 'asking' ? 'hourglass-outline' : 'warning-outline'}
+                size={18}
+                color={sharing.state === 'on' ? Colors.success : sharing.state === 'asking' ? Colors.primary : Colors.danger}
+              />
+              <Text style={styles.sharingText}>{status}</Text>
+            </View>
+          ) : null}
+          {stoppedNotice ? <Text style={styles.error}>{stoppedNotice}</Text> : null}
+          {mine ? (
+            <ZokoButton title="Arrêter de partager ma position" variant="outline" onPress={sharing.stop} />
+          ) : (
+            <ZokoButton
+              title={otherTrip ? 'Partager ma position ici (arrête l’autre partage)' : 'Partager ma position en direct'}
+              onPress={() => sharing.start(r.id)}
+            />
+          )}
+          <Text style={styles.muted}>
+            Votre téléphone envoie sa position toutes les quelques secondes tant que l’application Zoko reste ouverte. Le partage
+            s’arrête tout seul à la fin {ride ? 'de la course' : 'de la location'}.
+          </Text>
+        </>
       )}
-      <ZokoButton title="Partager le suivi avec un proche" variant="outline" onPress={share} disabled={!token} />
-      <Text style={styles.muted}>Le lien permet de suivre le véhicule sans compte, jusqu’à peu après la fin de la course.</Text>
+
+      <ZokoButton title="Envoyer le suivi à un proche" variant="outline" onPress={share} disabled={!token} />
+      <Text style={styles.muted}>Le lien permet de suivre le trajet sans compte, jusqu’à 1 h après la fin.</Text>
     </View>
   );
 }
@@ -627,6 +685,10 @@ const styles = StyleSheet.create({
   flex1: { flex: 1 },
   center: { justifyContent: 'center' },
   muted: { fontFamily: Fonts.regular, fontSize: 13, lineHeight: 19, color: Colors.textMuted },
+  sharing: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, padding: Spacing.sm + 4, borderRadius: Radius.md, backgroundColor: '#E3F2FC' },
+  sharingOn: { backgroundColor: Colors.successBg },
+  sharingOff: { backgroundColor: '#FDECEC' },
+  sharingText: { flex: 1, fontFamily: Fonts.medium, fontSize: 13, color: Colors.text },
   inner: { width: '100%', maxWidth: 520, alignSelf: 'center', paddingHorizontal: Spacing.lg },
 
   header: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.md },

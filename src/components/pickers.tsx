@@ -1,4 +1,6 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { useRef } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import { dayName, formatShortDate, monthName, toISODate } from '../constants/dates';
 import { Colors, Fonts, Radius, Spacing } from '../constants/zoko';
 
@@ -28,18 +30,45 @@ export function DayPicker({ days, value, onChange }: { days: Date[]; value: stri
 }
 
 // Horizontal list of start times ("08:00", "08:30"...)
-export function TimePicker({ slots, value, onChange }: { slots: string[]; value: string; onChange: (t: string) => void }) {
+export function TimePicker({
+  slots,
+  value,
+  onChange,
+  isNight,
+}: {
+  slots: string[];
+  value: string;
+  onChange: (t: string) => void;
+  isNight?: (t: string) => boolean; // night slots get a small moon
+}) {
+  const ref = useRef<ScrollViewInstance>(null);
+  const x = useRef<Record<string, number>>({});
+  const scrolled = useRef(false);
+
+  // Open on the chosen time (the list starts at 00:00)
+  function onLayoutSlot(t: string, left: number) {
+    x.current[t] = left;
+    if (!scrolled.current && t === value) {
+      scrolled.current = true;
+      ref.current?.scrollTo({ x: Math.max(0, left - 24), animated: false });
+    }
+  }
+
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
+    <ScrollView ref={ref} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
       {slots.map((t) => {
         const selected = t === value;
+        const night = isNight?.(t);
         return (
           <Pressable
             key={t}
             onPress={() => onChange(t)}
-            style={[styles.time, selected && styles.selected]}
+            onLayout={(e) => onLayoutSlot(t, e.nativeEvent.layout.x)}
+            style={[styles.time, styles.timeInner, selected && styles.selected]}
             accessibilityState={{ selected }}
+            accessibilityLabel={night ? `${t}, de nuit` : t}
           >
+            {night ? <Ionicons name="moon" size={11} color={selected ? Colors.white : Colors.textMuted} /> : null}
             <Text style={[styles.timeText, selected && styles.onPrimary]}>{t}</Text>
           </Pressable>
         );
@@ -103,6 +132,7 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
     backgroundColor: Colors.white,
   },
+  timeInner: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   timeText: { fontFamily: Fonts.semibold, fontSize: 14, color: Colors.text },
 
   segment: {

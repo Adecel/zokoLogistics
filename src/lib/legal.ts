@@ -10,7 +10,7 @@ export type LegalSection = { title: string; paragraphs?: string[]; items?: strin
 
 export type LegalDoc = { title: string; updated: string; intro: string; sections: LegalSection[] };
 
-const UPDATED = '28 novembre 2026';
+const UPDATED = '5 décembre 2026';
 
 function contactLine(settings?: Settings) {
   const ways = [
@@ -64,12 +64,13 @@ function terms(settings?: Settings): LegalDoc {
           'Tout dépassement de la durée réservée entame une nouvelle tranche horaire, qui est facturée.',
           'Les conditions affichées au moment de la réservation (pièce d’identité, contrat, etc.) font partie de ces conditions.',
           'Course immédiate : le prix est fixe selon la zone de départ et la zone d’arrivée choisies, et se paie selon les moyens proposés dans l’application. Un trajet hors de ces zones peut être facturé en plus, après accord avec vous. L’annulation est gratuite tant que la course n’a pas commencé.',
+          'Suivi du trajet : pendant une course ou une location, vous voyez la position du véhicule sur une carte (envoyée par le téléphone du chauffeur, ou par le vôtre si vous activez « Partager ma position »). Vous pouvez envoyer un lien de suivi à vos proches ; toute personne qui a ce lien voit le trajet, sans compte, jusqu’à 1 h après la fin. Ne le partagez qu’avec des personnes de confiance.',
         ],
       },
       {
         title: '4. Paiement',
         items: [
-          'Les moyens de paiement acceptés sont affichés dans l’application (espèces, Mobile Money, virement…).',
+          'Les moyens de paiement acceptés sont affichés dans l’application (Mobile Money, virement…).',
           'Envoyez le montant exact. Si vous joignez une preuve (capture, reçu), elle doit être authentique.',
           'Une fausse preuve de paiement entraîne l’annulation de la réservation et peut entraîner la fermeture du compte.',
         ],
@@ -146,7 +147,9 @@ function privacy(settings?: Settings): LegalDoc {
           'Vos réservations : dates, heures, durée, véhicule, adresses de prise en charge et de retour, téléphone de contact et vos remarques.',
           'Location sans chauffeur : le numéro de votre permis de conduire.',
           'Vos paiements : moyen choisi, montant, et la preuve que vous envoyez (capture de SMS, photo de reçu).',
-          'Nous ne collectons pas votre position GPS, vos contacts ni vos numéros de carte bancaire.',
+          'Suivi du trajet : pendant une course ou une location avec chauffeur, le téléphone du chauffeur envoie la position du véhicule (GPS).',
+          'Votre position GPS : seulement si vous activez « Partager ma position » pendant un trajet, et seulement tant que l’application est ouverte. Vous pouvez arrêter à tout moment ; le partage s’arrête aussi tout seul à la fin du trajet.',
+          'Nous ne collectons pas vos contacts ni vos numéros de carte bancaire.',
         ],
       },
       {
@@ -166,6 +169,7 @@ function privacy(settings?: Settings): LegalDoc {
         items: [
           'L’équipe Zoko, uniquement ce qui est nécessaire à chaque rôle (gérance, agents, comptabilité).',
           'Le chauffeur de votre réservation : votre nom, votre téléphone et les adresses du trajet.',
+          'Les personnes à qui vous envoyez le lien de suivi : la position du véhicule et le trajet, jusqu’à 1 h après la fin.',
           'Nos prestataires techniques qui hébergent l’application et les données. Ils peuvent être situés hors du Congo et sont tenus de protéger vos données.',
           'Les autorités, seulement si la loi nous y oblige.',
         ],
@@ -176,6 +180,7 @@ function privacy(settings?: Settings): LegalDoc {
           'Tant que votre compte est actif.',
           'Si vous supprimez votre compte : votre nom, votre téléphone et votre e-mail sont effacés et la connexion est désactivée.',
           'L’historique de vos réservations passées est conservé de façon anonyme, pour notre comptabilité.',
+          'Les positions GPS d’un trajet sont conservées avec l’historique de la réservation (en cas de réclamation ou de litige). Elles ne sont plus visibles par le lien de suivi 1 h après la fin.',
         ],
       },
       {
@@ -241,6 +246,7 @@ function partner(settings?: Settings): LegalDoc {
           'Zoko attribue les missions. Vous pouvez refuser une mission avant son début ; prévenez le plus tôt possible.',
           'Des refus répétés ou des absences peuvent entraîner la suspension du compte.',
           'Si vous conduisez : permis valide, respect du code de la route, ponctualité et courtoisie envers les clients.',
+          'Si vous conduisez une course : la position GPS de votre téléphone est partagée avec Zoko et le client pendant la course, depuis l’écran chauffeur, pour le suivi en direct.',
         ],
       },
       {

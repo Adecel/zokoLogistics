@@ -50,7 +50,7 @@ erDiagram
 | `partners` | **Zoko Partenaire** : demande d'un propriétaire (ville, conduit-il lui-même, permis), validée par le gérant. |
 | `partner_vehicles` | Véhicules proposés par les partenaires. Validés par le gérant, ils entrent dans `vehicles` avec `owner_id`. |
 | `vehicle_availability` | Plages de disponibilité futures d'un véhicule partenaire (réservations). |
-| `trip_locations` | Positions GPS envoyées par le chauffeur pendant une course (suivi en direct). |
+| `trip_locations` | Positions GPS envoyées pendant un trajet (suivi en direct), par le chauffeur ou par le client (`source`). |
 | `ride_estimates` | Distance et durée estimées par IA entre deux zones (cache des estimations). |
 
 ### Prix estimés par IA (trajets sans prix)
@@ -64,6 +64,7 @@ erDiagram
 
 - Le chauffeur (compte chauffeur, ou partenaire qui conduit) ouvre la course dans l'app (« Mes courses à conduire ») : sa position est envoyée toutes les ~5 s tant que l'écran est ouvert (`driver_post_location`, stockée dans `trip_locations`). Il démarre et termine la course lui-même (`driver_set_trip_status`).
 - Le client voit le véhicule sur une carte (OpenStreetMap) dans « Ma course » et peut partager un lien `…/suivi/<tracking_token>` : `trip_tracking(token)` est lisible sans compte, mais ne montre la position que pendant la course et jusqu'à 1 h après.
+- Le client peut aussi partager la position de **son** téléphone (course ou location, avec ou sans chauffeur) : bouton « Partager ma position en direct » dans sa réservation, de 1 h avant le départ jusqu'à la fin (`client_post_location`, `source = 'client'`). Le partage tourne tant que l'app est ouverte et s'arrête tout seul quand le serveur refuse (trajet terminé). Migration `20261205120000_client_location_sharing.sql`.
 - Le gérant ouvre l'accès d'un chauffeur à l'app (e-mail + mot de passe) depuis sa fiche (`admin_set_driver_login`).
 - Adresse du site pour les liens : paramètre `public_web_url`.
 
@@ -84,7 +85,7 @@ Faute de GPS fiable, une course n'est pas facturée à la distance : le prix est
 - Une course est une réservation avec `kind = 'ride'`. Elle part **maintenant** et bloque un véhicule réel pendant « approche du chauffeur (`ride_pickup_minutes`) + durée du trajet ». La règle « pas de double réservation » s'applique donc aussi entre courses et locations.
 - Le véhicule attribué doit être basé dans la **ville** de la course (`vehicles.city`).
 - Le client paie **au chauffeur** à l'arrivée ; l'agent encaisse depuis la fiche. Le client peut annuler tant que la course n'a pas commencé, mais pas la modifier.
-- Réglages : `rides_enabled`, `ride_hours`, `ride_pickup_minutes`. Zones et prix : Tableau de bord > Courses (gérant, agents, admin).
+- Réglages : `rides_enabled`, `ride_pickup_minutes`. Courses et locations 24 h/24 ; de `night_hours` (22:00 → 06:00) le client voit `night_notice` (la confirmation peut prendre plus de temps) et l'équipe un badge « Nuit » (migration `20261205130000_service_24h.sql`). Zones et prix : Tableau de bord > Courses (gérant, agents, admin).
 
 ## Vie d'une réservation
 
@@ -161,7 +162,9 @@ Tout ce que l'app affiche et qui peut changer vient de la table `app_settings` (
 |---|---|---|
 | `city` | `"Pointe-Noire"` | Catalogue |
 | `min_days_ahead` / `max_days_ahead` | `1` / `30` | Dates proposées (aussi vérifié par la base) |
-| `booking_hours` | `{"start": "06:00", "end": "20:00", "step_minutes": 30}` | Heures de début proposées (aussi vérifié par la base) |
+| `booking_hours` | `{"start": "00:00", "end": "23:30", "step_minutes": 30}` | Heures de début proposées (aussi vérifié par la base) |
+| `night_hours` | `{"start": "22:00", "end": "06:00"}` | Nuit : le client est prévenu que la confirmation peut prendre plus de temps |
+| `night_notice` | texte | Message de nuit affiché au client (course ou location avec chauffeur) |
 | `included_fuel_liters` | `5` | « Bon à savoir » de la réservation |
 | `free_cancel_until_days_before` / `same_day_cancel_refund_pct` | `1` / `50` | Politique d'annulation affichée |
 | `booking_conditions` | `["Pièce d'identité obligatoire", ...]` | Conditions affichées à la réservation |
