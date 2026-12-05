@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Redirect, router } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ZokoButton } from '../components/zoko-button';
 import { ZokoLogo } from '../components/zoko-logo';
@@ -31,7 +31,6 @@ export default function WelcomeScreen() {
             <Text style={styles.tagline}>{settings?.welcome_tagline ?? ' '}</Text>
           </View>
 
-          {/* Image area (we'll put your real photo here later) */}
           <View style={styles.hero}>
             <Ionicons name="car-sport" size={120} color={Colors.white} />
           </View>
@@ -40,9 +39,6 @@ export default function WelcomeScreen() {
           <View style={styles.actions}>
             <ZokoButton title="Se connecter" onPress={() => router.push('/login')} />
             <ZokoButton title="Créer un compte" variant="outline" onPress={() => router.push('/register')} />
-            <Pressable onPress={() => router.push('/admin/login')} hitSlop={8} style={styles.team}>
-              <Text style={styles.teamText}>Espace équipe Zoko</Text>
-            </Pressable>
           </View>
         </View>
       </SafeAreaView>
@@ -71,6 +67,4 @@ const styles = StyleSheet.create({
   },
   hero: { alignItems: 'center' },
   actions: { gap: Spacing.md },
-  team: { alignSelf: 'center', paddingVertical: Spacing.xs },
-  teamText: { fontFamily: Fonts.medium, fontSize: 13, color: Colors.white, textDecorationLine: 'underline' },
 });

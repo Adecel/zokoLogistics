@@ -24,6 +24,22 @@ export type AppNotification = {
   reservation_id: string | null;
   read_at: string | null;
   created_at: string;
+  data: DriverHelpData | null; // details for the app (e.g. driver waiting for confirmation)
+};
+
+// notifications.data when kind = 'driver_help': a driver waits for Zoko's confirmation
+export type DriverHelpData = {
+  kind: 'driver_help';
+  asked_by: 'driver' | 'staff';
+  driver_id: string | null;
+  driver_name: string | null;
+  driver_phone: string | null;
+  reference: string;
+  kind_label: string;
+  start_at: string;
+  pickup_address: string;
+  client_name: string;
+  manager_id: string | null;
 };
 
 type Value = {
@@ -49,7 +65,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     if (!userId) return;
     const { data, error: err } = await supabase
       .from('notifications')
-      .select('id, type, title, body, reservation_id, read_at, created_at')
+      .select('id, type, title, body, reservation_id, read_at, created_at, data')
       .eq('user_id', userId)
       .order('created_at', { ascending: false })
       .limit(100);

@@ -8,6 +8,8 @@ import { Colors, Fonts, Radius, Spacing } from '../../constants/zoko';
 import { can, ROLE_LABELS, type Permission } from '../../lib/admin/roles';
 import { useAuth } from '../../lib/auth';
 import { ZokoLogo } from '../zoko-logo';
+import { usePresenceHeartbeat } from '../../lib/admin/presence';
+import { NotificationsBell } from './notifications-panel';
 import { Avatar, Empty, useIsWide, type IconName } from './ui';
 
 type NavItem = { href: string; label: string; icon: IconName; permission: Permission };
@@ -60,6 +62,9 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
   const current = NAV.find((n) => isActive(pathname, n.href));
+  const { profile } = useAuth();
+  // "Last seen" for the team status (green / yellow / red)
+  usePresenceHeartbeat(!!profile && profile.role !== 'client' && profile.role !== 'driver');
 
   if (wide) {
     return (
@@ -83,7 +88,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
             {current?.label ?? 'Zoko'}
           </Text>
         </View>
-        <ZokoLogo size={20} variant="mark" />
+        <NotificationsBell />
       </View>
       <View style={styles.page}>{children}</View>
       <Modal visible={menuOpen} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setMenuOpen(false)}>
@@ -164,6 +169,7 @@ function SidebarContent({ pathname, onNavigate, onClose }: { pathname: string; o
             </Text>
             <Text style={styles.userRole}>{profile ? ROLE_LABELS[profile.role] : ''}</Text>
           </View>
+          {!onClose && <NotificationsBell color={Colors.white} />}
           <Pressable onPress={signOut} hitSlop={8} accessibilityLabel="Se déconnecter" style={styles.logoutButton}>
             <Ionicons name="log-out-outline" size={20} color="#FFB4B6" />
           </Pressable>

@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LoadError, Loading } from '../../components/load-state';
@@ -13,11 +13,14 @@ import { Colors, Fonts, Radius, Spacing } from '../../constants/zoko';
 import { useAuth } from '../../lib/auth';
 import {
   dbMessage,
+  fetchDriverAccess,
   loadPartnerSpace,
   MISSION_STATUS,
   monthEarnings,
   PARTNER_STATUS,
+  requestDriverAccess,
   VEHICLE_STATUS,
+  type DriverAccess,
   type FleetVehicle,
   type Partner,
   type PartnerSpace,
@@ -78,11 +81,14 @@ export default function PartnerTab() {
     );
   } else if (space.partner.status === 'pending') {
     body = (
-      <Info
-        icon="hourglass-outline"
-        title="Demande envoyée"
-        text="Le gérant vérifie votre demande. Vous recevrez une notification dès qu’elle est validée."
-      />
+      <>
+        <Info
+          icon="hourglass-outline"
+          title="Demande envoyée"
+          text="Le gérant vérifie votre demande. Vous recevrez une notification dès qu’elle est validée."
+        />
+        {space.partner.drives_self && <DriverAccessCard pending />}
+      </>
     );
   } else if (space.partner.status === 'rejected') {
     body = (
@@ -108,6 +114,67 @@ export default function PartnerTab() {
         {body}
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+// Partner who drives: their separate driver login (driver space). Ask for it, or ask again.
+function DriverAccessCard({ pending }: { pending?: boolean }) {
+  const [access, setAccess] = useState<DriverAccess | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [sent, setSent] = useState(false);
+
+  const load = useCallback(() => {
+    fetchDriverAccess().then(setAccess, (e: Error) => setErr(e.message));
+  }, []);
+  useEffect(load, [load]);
+
+  async function ask() {
+    setBusy(true);
+    setErr(null);
+    try {
+      await requestDriverAccess();
+      setSent(true);
+      load();
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const has = !!access?.has_access;
+  const requested = !!access?.requested_at;
+
+  return (
+    <View style={styles.card}>
+      <View style={styles.rowBetween}>
+        <Text style={styles.cardTitle}>Accès chauffeur</Text>
+        <Ionicons name={has ? 'checkmark-circle' : 'key-outline'} size={20} color={has ? Colors.success : Colors.primary} />
+      </View>
+      {has ? (
+        <Text style={styles.muted}>
+          Pour conduire, connectez-vous à l’app avec l’e-mail <Text style={styles.label}>{access?.login_email}</Text> et le mot de passe donné
+          par votre gérant : vous arrivez dans l’espace chauffeur. Ce compte-ci reste pour gérer vos véhicules.
+        </Text>
+      ) : (
+        <Text style={styles.muted}>
+          Vous conduisez vous-même : le gérant vous crée un accès à l’espace chauffeur, séparé de ce compte
+          {pending ? ', une fois votre demande de partenaire validée' : ''}. Vous recevrez une notification dès qu’il est prêt.
+        </Text>
+      )}
+      {sent || requested ? (
+        <Text style={styles.note}>Demande envoyée au gérant{sent ? '' : ' : il va vous répondre'}.</Text>
+      ) : null}
+      {err ? <Text style={styles.error}>{err}</Text> : null}
+      <ZokoButton
+        title={has ? 'Redemander mon accès chauffeur' : 'Demander mon accès chauffeur'}
+        variant={has ? 'outline' : 'primary'}
+        onPress={ask}
+        loading={busy}
+      />
+      {has ? <Text style={styles.muted}>Mot de passe oublié ? Le gérant vous en donne un nouveau.</Text> : null}
+    </View>
   );
 }
 
@@ -234,6 +301,8 @@ function Dashboard({ space, settings, onChanged }: { space: PartnerSpace; settin
 
   return (
     <>
+      {space.partner?.drives_self && <DriverAccessCard />}
+
       <View style={[styles.card, styles.earnings]}>
         <Text style={styles.earningsLabel}>Gains estimés ce mois-ci</Text>
         <Text style={styles.earningsValue}>{formatPrice(monthEarnings(space.missions), currency)}</Text>

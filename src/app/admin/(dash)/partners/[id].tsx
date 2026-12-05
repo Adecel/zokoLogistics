@@ -36,6 +36,7 @@ type Partner = {
   message: string | null;
   review_note: string | null;
   reviewed_at: string | null;
+  driver_access_requested_at: string | null;
   created_at: string;
   profile: { full_name: string; phone: string | null; email: string | null } | null;
 };
@@ -93,7 +94,7 @@ function PartnerDetail() {
     const [partner, vehicles, fleet, models, slots, driverAccess] = await Promise.all([
       supabase
         .from('partners')
-        .select('profile_id, status, city, drives_self, license_number, message, review_note, reviewed_at, created_at, profile:profiles!partners_profile_id_fkey(full_name, phone, email)')
+        .select('profile_id, status, city, drives_self, license_number, message, review_note, reviewed_at, driver_access_requested_at, created_at, profile:profiles!partners_profile_id_fkey(full_name, phone, email)')
         .eq('profile_id', id)
         .maybeSingle()
         .then(unwrap),
@@ -212,6 +213,14 @@ function PartnerDetail() {
         </Card>
       </Grid>
 
+      {p.drives_self && p.driver_access_requested_at && (
+        <Notice
+          tone="warning"
+          text={`Le partenaire a demandé son accès chauffeur le ${formatDateTime(p.driver_access_requested_at)}${
+            p.status === 'approved' ? ' : créez-le ou changez le mot de passe ci-dessous.' : ' : validez d’abord le partenaire, puis créez son accès.'
+          }`}
+        />
+      )}
       {p.status === 'approved' && p.drives_self && (
         <PartnerDriverAccess key={data.driverAccess?.profile_id ?? 'none'} partnerId={p.profile_id} access={data.driverAccess} onSaved={reload} />
       )}
