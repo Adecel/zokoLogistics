@@ -50,6 +50,7 @@ erDiagram
 | `partners` | **Zoko Partenaire** : demande d'un propriétaire (ville, conduit-il lui-même, permis), validée par le gérant. |
 | `partner_vehicles` | Véhicules proposés par les partenaires. Validés par le gérant, ils entrent dans `vehicles` avec `owner_id`. |
 | `vehicle_availability` | Plages de disponibilité futures d'un véhicule partenaire (réservations). |
+| `ride_places` | Lieux de repère d'une zone (marché, hôpital, mairie…), proposés au client comme point de prise en charge ou destination. Gérés dans Tableau de bord > Courses > Lieux de repère. |
 | `trip_locations` | Positions GPS envoyées pendant un trajet (suivi en direct), par le chauffeur ou par le client (`source`). |
 | `ride_estimates` | Distance et durée estimées par IA entre deux zones (cache des estimations). |
 

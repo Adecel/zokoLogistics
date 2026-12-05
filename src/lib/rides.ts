@@ -37,6 +37,42 @@ export function useRideZones() {
   return { zones: data, ...rest };
 }
 
+// Landmarks of a zone (market, hospital, town hall…), managed by the team
+export type RidePlace = { id: string; zone_id: string; name: string; position: number };
+
+async function fetchPlaces(): Promise<RidePlace[]> {
+  if (!isSupabaseConfigured) throw new Error(NOT_CONFIGURED);
+  // RLS: clients only see active places
+  const { data, error } = await supabase
+    .from('ride_places')
+    .select('id, zone_id, name, position')
+    .eq('is_active', true)
+    .order('position')
+    .order('name');
+  if (error) throw new Error('Impossible de charger les lieux. Vérifiez votre connexion.');
+  return data as RidePlace[];
+}
+
+const places = createCachedQuery(fetchPlaces);
+
+export function useRidePlaces() {
+  const { data, ...rest } = places.useQuery();
+  return { places: data, ...rest };
+}
+
+// What the client picked in a place field: a landmark (+ optional detail), or a free address
+export type PlaceChoice = { placeId: string | null; other: boolean; detail: string };
+export const EMPTY_PLACE: PlaceChoice = { placeId: null, other: false, detail: '' };
+
+// Text saved in pickup_address / dropoff_address: "Marché Tié-Tié · devant l'entrée"
+export function placeAddress(choice: PlaceChoice, list: RidePlace[]) {
+  const detail = choice.detail.trim();
+  if (choice.other || !choice.placeId) return detail;
+  const place = list.find((p) => p.id === choice.placeId);
+  if (!place) return detail;
+  return detail ? `${place.name} · ${detail}` : place.name;
+}
+
 export function citiesOf(list: RideZone[]) {
   return [...new Set(list.map((z) => z.city))].sort();
 }

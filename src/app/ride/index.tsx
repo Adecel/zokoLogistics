@@ -10,13 +10,24 @@ import { ScreenHeader } from '../../components/screen-header';
 import { VehicleImage } from '../../components/vehicle-image';
 import { ZokoButton } from '../../components/zoko-button';
 import { ZokoInput } from '../../components/zoko-input';
+import { PlacePicker } from '../../components/place-picker';
 import { ZonePicker } from '../../components/zone-picker';
 import { formatPrice } from '../../constants/vehicles';
 import { Colors, Fonts, Radius, Spacing } from '../../constants/zoko';
 import { useAuth } from '../../lib/auth';
 import { useCatalog } from '../../lib/catalog';
 import { formatPhone, phoneDigits } from '../../lib/phone';
-import { citiesOf, fetchRideQuote, requestRideEstimate, useRideZones, type RideQuote } from '../../lib/rides';
+import {
+  citiesOf,
+  EMPTY_PLACE,
+  fetchRideQuote,
+  placeAddress,
+  requestRideEstimate,
+  useRidePlaces,
+  useRideZones,
+  type PlaceChoice,
+  type RideQuote,
+} from '../../lib/rides';
 import { cashEnabled, isNightAt, useSettings, type Settings } from '../../lib/settings';
 import { supabase } from '../../lib/supabase';
 
@@ -71,8 +82,14 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
 
   const [from, setFrom] = useState<string | null>(null);
   const [to, setTo] = useState<string | null>(null);
-  const [pickup, setPickup] = useState('');
-  const [dropoff, setDropoff] = useState('');
+  const { places } = useRidePlaces();
+  const [pickup, setPickup] = useState<PlaceChoice>(EMPTY_PLACE);
+  const [dropoff, setDropoff] = useState<PlaceChoice>(EMPTY_PLACE);
+  // Landmarks of the departure and arrival zones (managed in Tableau de bord > Courses)
+  const fromPlaces = (places ?? []).filter((p) => p.zone_id === from);
+  const toPlaces = (places ?? []).filter((p) => p.zone_id === to);
+  const fromZone = cityZones.find((z) => z.id === from) ?? null;
+  const toZone = cityZones.find((z) => z.id === to) ?? null;
   const [phoneInput, setPhoneInput] = useState<string | null>(null);
   const phone = phoneInput ?? profile?.phone ?? '';
   const [notes, setNotes] = useState('');
@@ -120,6 +137,8 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
     setCity(c);
     setFrom(null);
     setTo(null);
+    setPickup(EMPTY_PLACE);
+    setDropoff(EMPTY_PLACE);
     setModelId(null);
   }
 
@@ -127,7 +146,9 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
     const next: Partial<Record<Field, string>> = {};
     if (!from) next.from = 'Choisissez la zone de départ';
     if (!to) next.to = 'Choisissez la zone d’arrivée';
-    if (!pickup.trim()) next.pickup = 'Indiquez où le chauffeur doit vous prendre';
+    const pickupAddress = placeAddress(pickup, fromPlaces);
+    const dropoffAddress = placeAddress(dropoff, toPlaces);
+    if (!pickupAddress) next.pickup = pickup.other ? 'Indiquez l’adresse de prise en charge' : 'Choisissez où le chauffeur doit vous prendre';
     const digits = phoneDigits(phone);
     if (!digits) next.phone = 'Numéro invalide (ex. 06 123 45 67)';
     // No price for this route: the card already says so, no second message
@@ -144,8 +165,8 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
         model_id: chosen.model_id,
         from_zone_id: from,
         to_zone_id: to,
-        pickup_address: pickup.trim(),
-        dropoff_address: dropoff.trim() || null,
+        pickup_address: pickupAddress,
+        dropoff_address: dropoffAddress || null,
         contact_phone: formatPhone(digits),
         client_notes: notes.trim() || null,
         start_at: new Date().toISOString(),
@@ -183,6 +204,7 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
           zones={cityZones}
           value={from}
           onChange={(id) => {
+            if (id !== from) setPickup(EMPTY_PLACE);
             setFrom(id);
             setModelId(null);
           }}
@@ -194,6 +216,7 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
           zones={cityZones}
           value={to}
           onChange={(id) => {
+            if (id !== to) setDropoff(EMPTY_PLACE);
             setTo(id);
             setModelId(null);
           }}
@@ -261,20 +284,23 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
       )}
 
       <View style={styles.card}>
-        <ZokoInput
+        <PlacePicker
           label="Où le chauffeur vous prend-il ?"
           icon="location-outline"
-          placeholder="Rue, point de repère (ex. devant la pharmacie…)"
+          zoneName={fromZone?.name ?? null}
+          places={fromPlaces}
           value={pickup}
-          onChangeText={setPickup}
+          onChange={setPickup}
+          required
           error={errors.pickup}
         />
-        <ZokoInput
+        <PlacePicker
           label="Destination précise (facultatif)"
           icon="navigate-outline"
-          placeholder="Rue, point de repère"
+          zoneName={toZone?.name ?? null}
+          places={toPlaces}
           value={dropoff}
-          onChangeText={setDropoff}
+          onChange={setDropoff}
         />
         <ZokoInput
           label="Téléphone"
