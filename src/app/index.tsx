@@ -14,9 +14,10 @@ export default function WelcomeScreen() {
   const { session, profile } = useAuth();
   const { settings } = useSettings();
 
-  // Already logged in: team members go to the dashboard, clients to the app
+  // Already logged in: team members go to the dashboard, drivers to their space, clients to the app
   if (session && !profile) return null; // wait for the role
   if (session && isStaff(profile)) return <Redirect href="/admin" />;
+  if (session && profile?.role === 'driver') return <Redirect href="/driver" />;
   if (session) return <Redirect href="/home" />;
 
   return (

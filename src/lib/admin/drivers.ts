@@ -6,6 +6,7 @@ export type DriverRow = {
   license_expires_on: string | null;
   is_available: boolean;
   notes: string | null;
+  partner_id?: string | null; // driver login of a partner (drives only their own vehicles)
   profile: { full_name: string; phone: string | null; email: string | null; avatar_url: string | null; is_active: boolean } | null;
 };
 

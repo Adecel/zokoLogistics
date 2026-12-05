@@ -28,6 +28,7 @@ import { supabase } from '../../../lib/supabase';
 
 type Zone = { id: string; city: string; name: string; district: string | null; is_active: boolean; position: number };
 type Route = { id: string; zone_a: string; zone_b: string; duration_minutes: number };
+type Place = { id: string; zone_id: string; name: string; is_active: boolean; position: number };
 type Fare = { id: string; route_id: string; model_id: string; price: number };
 type Estimate = { zone_a: string; zone_b: string; distance_km: number; duration_minutes: number; confidence: 'low' | 'medium' | 'high'; note: string | null };
 type Model = { id: string; brand: string; name: string };
@@ -45,16 +46,18 @@ export default function RidesScreen() {
 
 function RidesAdmin() {
   const { data, error, loading, reload } = useLoad(async () => {
-    const [zones, routes, fares, models, vehicles, estimates] = await Promise.all([
+    const [zones, routes, fares, models, vehicles, estimates, places] = await Promise.all([
       supabase.from('ride_zones').select('id, city, name, district, is_active, position').order('position').order('name').then(unwrap),
       supabase.from('ride_routes').select('id, zone_a, zone_b, duration_minutes').then(unwrap),
       supabase.from('ride_fares').select('id, route_id, model_id, price').is('valid_to', null).then(unwrap),
       supabase.from('vehicle_models').select('id, brand, name').eq('is_active', true).order('name').then(unwrap),
       supabase.from('vehicles').select('city, model_id').neq('status', 'out_of_service').then(unwrap),
       supabase.from('ride_estimates').select('zone_a, zone_b, distance_km, duration_minutes, confidence, note').then(unwrap),
+      supabase.from('ride_places').select('id, zone_id, name, is_active, position').order('position').order('name').then(unwrap),
     ]);
     return {
       zones: zones as Zone[],
+      places: places as Place[],
       routes: routes as Route[],
       fares: fares as Fare[],
       models: models as Model[],
@@ -104,6 +107,7 @@ function RidesAdmin() {
           </Card>
 
           <Zones zones={zones} onAdd={() => setZoneSheet({ zone: null, city: city! })} onEdit={(z) => setZoneSheet({ zone: z, city: z.city })} />
+          <Places zones={zones} places={data.places} onChanged={reload} />
           <Prices zones={zones} routes={data.routes} fares={data.fares} models={data.models} estimates={data.estimates} onChanged={reload} />
         </>
       )}
@@ -136,6 +140,78 @@ function Zones({ zones, onAdd, onEdit }: { zones: Zone[]; onAdd: () => void; onE
           <Badge label={z.is_active ? 'Proposée' : 'Masquée'} tone={z.is_active ? 'success' : 'neutral'} />
         </ListRow>
       ))}
+    </Card>
+  );
+}
+
+// Landmarks of each zone (market, hospital…): the client picks one as pickup / destination
+function Places({ zones, places, onChanged }: { zones: Zone[]; places: Place[]; onChanged: () => void }) {
+  const confirm = useConfirm();
+  const [chosen, setChosen] = useState<string | null>(null);
+  const zone = zones.find((z) => z.id === chosen) ?? zones[0];
+  const list = places.filter((p) => p.zone_id === zone?.id);
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  if (!zone) return null;
+
+  async function add() {
+    const n = name.trim();
+    if (!n) return setErr('Indiquez le nom du lieu.');
+    setBusy(true);
+    setErr(null);
+    const position = list.reduce((m, p) => Math.max(m, p.position), 0) + 1;
+    const { error } = await supabase.from('ride_places').insert({ zone_id: zone!.id, name: n, position });
+    setBusy(false);
+    if (error) return setErr(error.code === '23505' ? 'Ce lieu existe déjà dans cette zone.' : errorMessage(error));
+    setName('');
+    onChanged();
+  }
+
+  async function toggle(p: Place) {
+    setErr(null);
+    const { error } = await supabase.from('ride_places').update({ is_active: !p.is_active }).eq('id', p.id);
+    if (error) return setErr(errorMessage(error));
+    onChanged();
+  }
+
+  async function remove(p: Place) {
+    const ok = await confirm({ title: `Supprimer ${p.name}`, message: 'Les courses déjà commandées gardent leur adresse.', danger: true, confirmLabel: 'Supprimer' });
+    if (ok === null) return;
+    setErr(null);
+    const { error } = await supabase.from('ride_places').delete().eq('id', p.id);
+    if (error) return setErr(errorMessage(error));
+    onChanged();
+  }
+
+  return (
+    <Card title="Lieux de repère">
+      <Text style={ui.muted}>
+        Lieux connus de chaque zone (marché, hôpital, mairie…). Le client les choisit dans une liste comme point de prise en charge ou
+        destination ; il peut aussi saisir une autre adresse.
+      </Text>
+      <Choice
+        label="Zone"
+        options={zones.map((z) => ({ value: z.id, label: z.name, count: places.filter((p) => p.zone_id === z.id).length }))}
+        value={zone.id}
+        onChange={setChosen}
+      />
+      {list.length === 0 && <Empty icon="location-outline" text={`Aucun lieu à ${zone.name} : le client saisit son adresse.`} />}
+      {list.map((p) => (
+        <ListRow key={p.id}>
+          <Text style={[ui.strong, ui.flex1, !p.is_active && { opacity: 0.5 }]}>{p.name}</Text>
+          <Button title={p.is_active ? 'Masquer' : 'Proposer'} small variant="ghost" onPress={() => toggle(p)} />
+          <Button title="Supprimer" small variant="ghost" icon="trash-outline" onPress={() => remove(p)} />
+        </ListRow>
+      ))}
+      <FieldRow>
+        <TextField label={`Ajouter un lieu à ${zone.name}`} placeholder="Marché Tié-Tié, Hôpital…" value={name} onChangeText={setName} />
+      </FieldRow>
+      <View style={ui.row}>
+        <Button title="Ajouter" small icon="add" onPress={add} loading={busy} />
+      </View>
+      <FormError message={err} />
     </Card>
   );
 }

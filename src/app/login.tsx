@@ -30,7 +30,8 @@ export default function LoginScreen() {
       setErrors({ [result.field ?? 'form']: result.error });
       return;
     }
-    router.replace('/home');
+    // The welcome screen sends each account to its space (client app, driver space, dashboard)
+    router.replace('/');
   }
 
   return (

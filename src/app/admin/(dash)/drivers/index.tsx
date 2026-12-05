@@ -25,7 +25,7 @@ function Drivers() {
       unwrap(
         await supabase
           .from('drivers')
-          .select('profile_id, license_number, license_expires_on, is_available, notes, profile:profiles!drivers_profile_id_fkey(full_name, phone, email, avatar_url, is_active)'),
+          .select('profile_id, license_number, license_expires_on, is_available, notes, partner_id, profile:profiles!drivers_profile_id_fkey(full_name, phone, email, avatar_url, is_active)'),
       ) as unknown as DriverRow[],
     [],
   );
@@ -82,7 +82,11 @@ function Drivers() {
                   </Text>
                 </View>
                 <View style={{ alignItems: 'flex-end', gap: 6 }}>
-                  <Badge label={!d.profile?.is_active ? 'Compte désactivé' : active ? 'Disponible' : 'Indisponible'} tone={active ? 'success' : 'neutral'} />
+                  {d.partner_id ? (
+                    <Badge label="Partenaire · ses véhicules" tone="info" />
+                  ) : (
+                    <Badge label={!d.profile?.is_active ? 'Compte désactivé' : active ? 'Disponible' : 'Indisponible'} tone={active ? 'success' : 'neutral'} />
+                  )}
                   <Badge label={lic.label} tone={lic.tone} />
                 </View>
               </ListRow>
