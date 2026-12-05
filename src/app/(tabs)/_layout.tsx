@@ -1,7 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Tabs } from 'expo-router/js-tabs';
 import type { ComponentProps } from 'react';
-import type { ColorValue } from 'react-native';
+import { Platform, type ColorValue } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, Fonts } from '../../constants/zoko';
 import { NotificationsProvider, useNotifications } from '../../lib/notifications';
 
@@ -26,14 +27,23 @@ export default function TabsLayout() {
 
 function AppTabs() {
   const { unread } = useNotifications();
+  // Room under the labels: home indicator on phones, a little more in a browser
+  const insets = useSafeAreaInsets();
+  const bottom = Platform.OS === 'web' ? Math.max(insets.bottom, 10) : insets.bottom;
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: Colors.primary,
         tabBarInactiveTintColor: Colors.textMuted,
-        tabBarLabelStyle: { fontFamily: Fonts.medium, fontSize: 11 },
-        tabBarStyle: { backgroundColor: Colors.white, borderTopColor: Colors.border },
+        tabBarLabelStyle: { fontFamily: Fonts.medium, fontSize: 10, marginTop: 2 },
+        tabBarStyle: {
+          backgroundColor: Colors.white,
+          borderTopColor: Colors.border,
+          height: 58 + bottom,
+          paddingTop: 6,
+          paddingBottom: bottom + 4,
+        },
         sceneStyle: { backgroundColor: Colors.background },
       }}
     >

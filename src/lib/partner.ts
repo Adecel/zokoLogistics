@@ -156,3 +156,18 @@ export function monthEarnings(missions: Mission[]) {
     })
     .reduce((sum, m) => sum + m.partner_amount, 0);
 }
+
+// Driver login of a partner who drives (separate from this client account)
+export type DriverAccess = { has_access: boolean; login_email: string | null; requested_at: string | null };
+
+export async function fetchDriverAccess(): Promise<DriverAccess | null> {
+  const { data, error } = await supabase.rpc('partner_driver_access');
+  if (error) throw new Error('Impossible de charger votre accès chauffeur. Vérifiez votre connexion.');
+  return ((data as DriverAccess[] | null) ?? [])[0] ?? null;
+}
+
+// Ask the manager for the driver login (or to send it again)
+export async function requestDriverAccess() {
+  const { error } = await supabase.rpc('partner_request_driver_access');
+  if (error) throw new Error(dbMessage(error, 'Demande non envoyée. Vérifiez votre connexion.'));
+}
