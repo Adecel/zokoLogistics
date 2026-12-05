@@ -29,17 +29,23 @@ export function DayPicker({ days, value, onChange }: { days: Date[]; value: stri
   );
 }
 
+export type SlotState = 'occupied' | 'unavailable';
+
+const SLOT_LABELS: Record<SlotState, string> = { occupied: 'Occupé', unavailable: 'Indispo.' };
+
 // Horizontal list of start times ("08:00", "08:30"...)
 export function TimePicker({
   slots,
   value,
   onChange,
   isNight,
+  slotState,
 }: {
   slots: string[];
   value: string;
   onChange: (t: string) => void;
   isNight?: (t: string) => boolean; // night slots get a small moon
+  slotState?: (t: string) => SlotState | undefined; // taken slots are greyed out and cannot be chosen
 }) {
   const ref = useRef<ScrollViewInstance>(null);
   const x = useRef<Record<string, number>>({});
@@ -59,17 +65,21 @@ export function TimePicker({
       {slots.map((t) => {
         const selected = t === value;
         const night = isNight?.(t);
+        const taken = slotState?.(t);
+        const label = [t, night && 'de nuit', taken && SLOT_LABELS[taken]].filter(Boolean).join(', ');
         return (
           <Pressable
             key={t}
             onPress={() => onChange(t)}
+            disabled={!!taken && !selected}
             onLayout={(e) => onLayoutSlot(t, e.nativeEvent.layout.x)}
-            style={[styles.time, styles.timeInner, selected && styles.selected]}
-            accessibilityState={{ selected }}
-            accessibilityLabel={night ? `${t}, de nuit` : t}
+            style={[styles.time, styles.timeInner, taken && styles.taken, selected && styles.selected, selected && taken && styles.selectedTaken]}
+            accessibilityState={{ selected, disabled: !!taken }}
+            accessibilityLabel={label}
           >
             {night ? <Ionicons name="moon" size={11} color={selected ? Colors.white : Colors.textMuted} /> : null}
-            <Text style={[styles.timeText, selected && styles.onPrimary]}>{t}</Text>
+            <Text style={[styles.timeText, taken && styles.takenText, selected && styles.onPrimary]}>{t}</Text>
+            {taken ? <Text style={[styles.takenLabel, selected && styles.onPrimary]}>{SLOT_LABELS[taken]}</Text> : null}
           </Pressable>
         );
       })}
@@ -134,6 +144,10 @@ const styles = StyleSheet.create({
   },
   timeInner: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   timeText: { fontFamily: Fonts.semibold, fontSize: 14, color: Colors.text },
+  taken: { backgroundColor: Colors.background, borderColor: Colors.border, borderStyle: 'dashed' },
+  takenText: { color: Colors.textMuted, textDecorationLine: 'line-through' },
+  takenLabel: { fontFamily: Fonts.medium, fontSize: 11, color: Colors.danger },
+  selectedTaken: { backgroundColor: Colors.danger, borderColor: Colors.danger, borderStyle: 'solid' },
 
   segment: {
     flexDirection: 'row',

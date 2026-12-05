@@ -27,6 +27,7 @@ import { pickImage, uploadPublicImage } from '../../../../lib/admin/upload';
 import { errorMessage, unwrap, useLoad } from '../../../../lib/admin/use-load';
 import { useAuth } from '../../../../lib/auth';
 import { supabase } from '../../../../lib/supabase';
+import { passwordError } from '../../../../lib/password';
 import { licenseState, type DriverRow } from '../../../../lib/admin/drivers';
 
 type Ride = { id: string; reference: string; status: ReservationStatus; start_at: string; duration_hours: number; model_name: string; client_name: string };
@@ -51,7 +52,7 @@ function DriverEditor() {
     const [driver, rides] = await Promise.all([
       supabase
         .from('drivers')
-        .select('profile_id, license_number, license_expires_on, is_available, notes, profile:profiles!drivers_profile_id_fkey(full_name, phone, email, avatar_url, is_active)')
+        .select('profile_id, license_number, license_expires_on, is_available, notes, partner_id, profile:profiles!drivers_profile_id_fkey(full_name, phone, email, avatar_url, is_active)')
         .eq('profile_id', id)
         .maybeSingle()
         .then(unwrap),
@@ -82,6 +83,7 @@ function DriverEditor() {
     >
       <DriverForm key={driver?.profile_id ?? 'new'} driver={driver} onSaved={(newId) => (isNew ? router.replace(`/admin/drivers/${newId}`) : reload())} />
       {driver && <AppAccess key={`access-${driver.profile_id}`} driver={driver} onSaved={reload} />}
+      {driver && !driver.partner_id && <DriverVehicles driverId={driver.profile_id} />}
       {driver && (
         <Grid min={340}>
           <Card title={`Locations à venir (${upcoming.length})`}>
@@ -113,6 +115,8 @@ function AppAccess({ driver, onSaved }: { driver: DriverRow; onSaved: () => void
   const hasLogin = !!current && !current.endsWith('.invalid');
 
   async function save() {
+    const weak = passwordError(password);
+    if (weak) return setErr(weak);
     setSaving(true);
     setErr(null);
     setDone(false);
@@ -133,13 +137,94 @@ function AppAccess({ driver, onSaved }: { driver: DriverRow; onSaved: () => void
       {hasLogin && <Badge label={`Accès ouvert : ${current}`} tone="success" />}
       <FieldRow>
         <TextField label="E-mail de connexion" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="prenom@exemple.com" />
-        <TextField label={hasLogin ? 'Nouveau mot de passe' : 'Mot de passe'} value={password} onChangeText={setPassword} secure placeholder="8 caractères minimum" />
+        <TextField label={hasLogin ? 'Nouveau mot de passe' : 'Mot de passe'} value={password} onChangeText={setPassword} secure placeholder="8 car., chiffre, caractère spécial" />
       </FieldRow>
       <FormError message={err} />
       {done && <Notice tone="success" text="Accès enregistré. Communiquez l’e-mail et le mot de passe au chauffeur." />}
       <View style={ui.row}>
         <Button title={hasLogin ? 'Changer l’accès' : 'Ouvrir l’accès'} icon="key-outline" onPress={save} loading={saving} disabled={!email.trim() || password.length < 8} />
       </View>
+    </Card>
+  );
+}
+
+type FleetVehicle = {
+  id: string;
+  plate_number: string;
+  color: string | null;
+  city: string;
+  owner_id: string | null;
+  model: { brand: string; name: string } | null;
+};
+
+// Vehicles this driver may drive: Zoko only assigns them on these (several per driver)
+function DriverVehicles({ driverId }: { driverId: string }) {
+  const { data, error, loading, reload } = useLoad(async () => {
+    const [vehicles, allowed] = await Promise.all([
+      supabase
+        .from('vehicles')
+        .select('id, plate_number, color, city, owner_id, model:vehicle_models(brand, name)')
+        .neq('drive_mode', 'owner') // partner drives it himself
+        .order('plate_number')
+        .then(unwrap),
+      supabase.from('driver_vehicles').select('vehicle_id').eq('driver_id', driverId).then(unwrap),
+    ]);
+    return {
+      vehicles: vehicles as unknown as FleetVehicle[],
+      allowed: new Set((allowed as { vehicle_id: string }[]).map((a) => a.vehicle_id)),
+    };
+  }, [driverId]);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  async function setAllowed(ids: string[], on: boolean) {
+    if (ids.length === 0) return;
+    setBusy(true);
+    setErr(null);
+    const { error } = on
+      ? await supabase.from('driver_vehicles').upsert(ids.map((vehicle_id) => ({ driver_id: driverId, vehicle_id })), { ignoreDuplicates: true })
+      : await supabase.from('driver_vehicles').delete().eq('driver_id', driverId).in('vehicle_id', ids);
+    setBusy(false);
+    if (error) setErr(errorMessage(error, 'Modification non enregistrée.'));
+    reload();
+  }
+
+  const vehicles = data?.vehicles ?? [];
+  const allowed = data?.allowed ?? new Set<string>();
+  const count = vehicles.filter((v) => allowed.has(v.id)).length;
+
+  return (
+    <Card
+      title={`Véhicules qu’il peut conduire (${count}/${vehicles.length})`}
+      actions={
+        vehicles.length > 0 ? (
+          <View style={ui.row}>
+            <Button title="Tous" small variant="outline" onPress={() => setAllowed(vehicles.filter((v) => !allowed.has(v.id)).map((v) => v.id), true)} disabled={busy} />
+            <Button title="Aucun" small variant="ghost" onPress={() => setAllowed([...allowed], false)} disabled={busy} />
+          </View>
+        ) : undefined
+      }
+    >
+      <Text style={ui.muted}>
+        Quand le client ne choisit pas de chauffeur, Zoko attribue automatiquement le prochain chauffeur libre habilité sur le véhicule. Seuls
+        ces véhicules lui seront attribués ou proposés.
+      </Text>
+      {loading && <Loading />}
+      {error && <LoadError message={error} onRetry={reload} />}
+      {data && vehicles.length === 0 && <Empty icon="car-outline" text="Aucun véhicule dans la flotte." />}
+      {data && count === 0 && vehicles.length > 0 && (
+        <Notice tone="warning" text="Aucun véhicule coché : ce chauffeur ne recevra aucune course automatiquement." />
+      )}
+      {vehicles.map((v) => (
+        <Toggle
+          key={v.id}
+          label={`${v.model ? `${v.model.brand} ${v.model.name} · ` : ''}${v.plate_number}`}
+          hint={[v.color, v.city, v.owner_id ? 'véhicule partenaire' : null].filter(Boolean).join(' · ')}
+          value={allowed.has(v.id)}
+          onChange={(on) => setAllowed([v.id], on)}
+        />
+      ))}
+      <FormError message={err} />
     </Card>
   );
 }

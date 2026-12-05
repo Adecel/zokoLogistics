@@ -3,11 +3,15 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { AuthScreen } from '../components/auth-screen';
+import { PasswordRules } from '../components/password-rules';
+import { PhoneField } from '../components/phone-field';
 import { ZokoButton } from '../components/zoko-button';
 import { ZokoInput } from '../components/zoko-input';
 import { Colors, Fonts, Radius, Spacing } from '../constants/zoko';
 import { EMAIL_RE, useAuth } from '../lib/auth';
-import { phoneDigits } from '../lib/phone';
+import { DEFAULT_COUNTRY } from '../lib/countries';
+import { passwordError } from '../lib/password';
+import { internationalDigits } from '../lib/phone';
 
 type Field = 'name' | 'phone' | 'email' | 'password' | 'confirm' | 'terms' | 'form';
 type Errors = Partial<Record<Field, string>>;
@@ -18,6 +22,7 @@ export default function RegisterScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [country, setCountry] = useState(DEFAULT_COUNTRY);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -27,17 +32,19 @@ export default function RegisterScreen() {
   async function handleRegister() {
     const next: Errors = {};
     if (name.trim().length < 2) next.name = 'Entrez votre nom complet';
-    if (!phoneDigits(phone)) next.phone = 'Entrez un numéro valide (ex. 06 123 45 67)';
+    const digits = internationalDigits(country.dial, phone);
+    if (!digits) next.phone = `Entrez un numéro valide (ex. ${country.example})`;
     if (!email.trim()) next.email = 'Entrez votre adresse e-mail';
     else if (!EMAIL_RE.test(email.trim())) next.email = 'Adresse e-mail invalide';
-    if (password.length < 8) next.password = 'Au moins 8 caractères';
+    const weak = passwordError(password);
+    if (weak) next.password = weak;
     if (confirm !== password) next.confirm = 'Les mots de passe ne correspondent pas';
     if (!terms) next.terms = 'Vous devez accepter les conditions';
     setErrors(next);
     if (Object.keys(next).length > 0) return;
 
     setSubmitting(true);
-    const result = await signUp({ fullName: name, phone, email, password });
+    const result = await signUp({ fullName: name, phone: `+${digits}`, email, password });
     setSubmitting(false);
     if (result.error) {
       setErrors({ [result.field ?? 'form']: result.error });
@@ -59,12 +66,10 @@ export default function RegisterScreen() {
           onChangeText={setName}
           error={errors.name}
         />
-        <ZokoInput
+        <PhoneField
           label="Téléphone"
-          icon="call-outline"
-          placeholder="06 123 45 67"
-          keyboardType="phone-pad"
-          textContentType="telephoneNumber"
+          country={country}
+          onCountryChange={setCountry}
           value={phone}
           onChangeText={setPhone}
           error={errors.phone}
@@ -84,13 +89,14 @@ export default function RegisterScreen() {
         <ZokoInput
           label="Mot de passe"
           icon="lock-closed-outline"
-          placeholder="8 caractères minimum"
+          placeholder="8 caractères, chiffre et caractère spécial"
           password
           textContentType="newPassword"
           value={password}
           onChangeText={setPassword}
           error={errors.password}
         />
+        <PasswordRules password={password} />
         <ZokoInput
           label="Confirmer le mot de passe"
           icon="lock-closed-outline"

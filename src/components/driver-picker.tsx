@@ -27,7 +27,7 @@ export function DriverPicker({ drivers, value, onChange }: Props) {
         onPress={() => onChange(null)}
         avatar={<Initials icon="sparkles-outline" />}
         title="Laisser Zoko choisir"
-        subtitle="Un chauffeur disponible vous sera attribué à la confirmation"
+        subtitle="Le prochain chauffeur disponible pour ce véhicule vous est attribué"
       />
 
       {drivers.state === 'loading' && <Text style={styles.muted}>Recherche des chauffeurs disponibles…</Text>}
