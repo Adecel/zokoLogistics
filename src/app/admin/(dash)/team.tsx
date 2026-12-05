@@ -8,20 +8,27 @@ import {
   Card,
   Choice,
   Empty,
+  FieldRow,
   FormError,
   ListRow,
   Notice,
   Page,
   SearchBox,
   Sheet,
+  TextField,
   ui,
   useConfirm,
 } from '../../../components/admin/ui';
 import { LoadError, Loading } from '../../../components/load-state';
+import { PasswordRules } from '../../../components/password-rules';
+import { PhoneField } from '../../../components/phone-field';
+import { DEFAULT_COUNTRY } from '../../../lib/countries';
+import { passwordError } from '../../../lib/password';
+import { formatPhone, internationalDigits } from '../../../lib/phone';
 import { formatDate } from '../../../lib/admin/labels';
 import { ROLE_DESCRIPTIONS, ROLE_LABELS, STAFF_ROLES, type Role } from '../../../lib/admin/roles';
 import { errorMessage, unwrap, useLoad } from '../../../lib/admin/use-load';
-import { useAuth } from '../../../lib/auth';
+import { EMAIL_RE, useAuth } from '../../../lib/auth';
 import { supabase } from '../../../lib/supabase';
 
 type Member = {
@@ -207,8 +214,99 @@ function RoleSheet({ member, onClose, onSave }: { member: Member | null; onClose
   );
 }
 
-// Give a role to an existing account (found by e-mail, phone or name)
+// Add a team member: create a new account, or give a role to an existing one
 function AddMemberSheet({ visible, onClose, onDone }: { visible: boolean; onClose: () => void; onDone: () => void }) {
+  const [mode, setMode] = useState<'new' | 'existing'>('new');
+  return (
+    <Sheet visible={visible} title="Ajouter un membre" onClose={onClose}>
+      <Choice
+        options={[
+          { value: 'new', label: 'Nouveau compte' },
+          { value: 'existing', label: 'Compte existant' },
+        ]}
+        value={mode}
+        onChange={setMode}
+      />
+      {mode === 'new' ? <NewMemberForm onDone={onDone} /> : <ExistingMember onClose={onClose} onDone={onDone} />}
+    </Sheet>
+  );
+}
+
+// Create the account directly: active at once, the admin gives the e-mail and password
+function NewMemberForm({ onDone }: { onDone: () => void }) {
+  const [fullName, setFullName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [country, setCountry] = useState(DEFAULT_COUNTRY);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [role, setRole] = useState<Role>('manager');
+  const [errors, setErrors] = useState<{ fullName?: string; phone?: string; email?: string; password?: string }>({});
+  const [err, setErr] = useState<string | null>(null);
+  const [created, setCreated] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function create() {
+    const digits = internationalDigits(country.dial, phone);
+    const next: typeof errors = {};
+    if (fullName.trim().length < 2) next.fullName = 'Entrez le nom complet';
+    if (!digits) next.phone = `Numéro invalide (ex. ${country.example})`;
+    if (!EMAIL_RE.test(email.trim())) next.email = 'Adresse e-mail invalide';
+    const weak = passwordError(password);
+    if (weak) next.password = weak;
+    setErrors(next);
+    setErr(null);
+    setCreated(null);
+    if (Object.keys(next).length || !digits) return;
+
+    setBusy(true);
+    const { error } = await supabase.rpc('admin_create_team_member', {
+      p_full_name: fullName.trim(),
+      p_phone: formatPhone(digits),
+      p_email: email.trim(),
+      p_password: password,
+      p_role: role,
+    });
+    setBusy(false);
+    if (error) return setErr(errorMessage(error, 'Compte non créé.'));
+    setCreated(`${fullName.trim()} (${ROLE_LABELS[role]}) peut se connecter avec ${email.trim().toLowerCase()} et le mot de passe choisi.`);
+    setFullName('');
+    setPhone('');
+    setEmail('');
+    setPassword('');
+    onDone();
+  }
+
+  return (
+    <>
+      <Text style={ui.muted}>Le compte est actif tout de suite. Communiquez l’e-mail et le mot de passe à la personne.</Text>
+      <TextField label="Nom complet" placeholder="Prénom Nom" value={fullName} onChangeText={setFullName} error={errors.fullName} />
+      <PhoneField label="Téléphone" variant="admin" country={country} onCountryChange={setCountry} value={phone} onChangeText={setPhone} error={errors.phone} />
+      <FieldRow>
+        <TextField
+          label="E-mail de connexion"
+          placeholder="prenom@zoko.cg"
+          keyboardType="email-address"
+          autoCapitalize="none"
+          value={email}
+          onChangeText={setEmail}
+          error={errors.email}
+        />
+        <TextField label="Mot de passe" secure value={password} onChangeText={setPassword} error={errors.password} />
+      </FieldRow>
+      <PasswordRules password={password} />
+      <Choice label="Rôle" options={STAFF_ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r] }))} value={role} onChange={setRole} />
+      <Text style={ui.muted}>{ROLE_DESCRIPTIONS[role]}</Text>
+      <FormError message={err} />
+      {created && <Notice tone="success" text={`Compte créé. ${created}`} />}
+      <View style={ui.row}>
+        <Button title="Créer le compte" icon="person-add-outline" onPress={create} loading={busy} />
+      </View>
+    </>
+  );
+}
+
+// Give a role to an existing account (found by e-mail, phone or name)
+function ExistingMember({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const [search, setSearch] = useState('');
   const [results, setResults] = useState<Member[]>([]);
   const [role, setRole] = useState<Role>('manager');
@@ -243,9 +341,9 @@ function AddMemberSheet({ visible, onClose, onDone }: { visible: boolean; onClos
   }
 
   return (
-    <Sheet visible={visible} title="Ajouter un membre" onClose={onClose}>
+    <>
       <Text style={ui.muted}>
-        La personne doit d’abord avoir un compte (application Zoko ou « Demander un accès »). Cherchez-la puis donnez-lui un rôle.
+        La personne a déjà un compte (application Zoko ou « Demander un accès ») : cherchez-la puis donnez-lui un rôle.
       </Text>
       <View style={ui.row}>
         <SearchBox value={search} onChangeText={setSearch} placeholder="E-mail, téléphone ou nom" />
@@ -266,6 +364,6 @@ function AddMemberSheet({ visible, onClose, onDone }: { visible: boolean; onClos
         </ListRow>
       ))}
       <FormError message={err} />
-    </Sheet>
+    </>
   );
 }

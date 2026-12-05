@@ -2,10 +2,15 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { AdminAuthFrame } from '../../components/admin/auth-frame';
+import { PasswordRules } from '../../components/password-rules';
+import { PhoneField } from '../../components/phone-field';
 import { Button, Choice, FieldRow, Notice, TextField } from '../../components/admin/ui';
 import { Colors, Fonts } from '../../constants/zoko';
 import { REQUESTABLE_ROLES, ROLE_DESCRIPTIONS, ROLE_LABELS, type Role } from '../../lib/admin/roles';
-import { useAuth } from '../../lib/auth';
+import { EMAIL_RE, useAuth } from '../../lib/auth';
+import { DEFAULT_COUNTRY } from '../../lib/countries';
+import { passwordError } from '../../lib/password';
+import { internationalDigits } from '../../lib/phone';
 
 type Errors = { fullName?: string; phone?: string; email?: string; password?: string; confirm?: string; form?: string };
 
@@ -13,6 +18,7 @@ export default function AdminRegisterScreen() {
   const { signUp } = useAuth();
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
+  const [country, setCountry] = useState(DEFAULT_COUNTRY);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -24,16 +30,19 @@ export default function AdminRegisterScreen() {
   async function handleRegister() {
     const next: Errors = {};
     if (fullName.trim().length < 2) next.fullName = 'Entrez votre nom complet';
-    if (!phone.trim()) next.phone = 'Entrez votre numéro de téléphone';
+    const digits = internationalDigits(country.dial, phone);
+    if (!digits) next.phone = `Entrez un numéro valide (ex. ${country.example})`;
     if (!email.trim()) next.email = 'Entrez votre adresse e-mail';
-    if (password.length < 8) next.password = 'Au moins 8 caractères';
+    else if (!EMAIL_RE.test(email.trim())) next.email = 'Adresse e-mail invalide';
+    const weak = passwordError(password);
+    if (weak) next.password = weak;
     if (confirm !== password) next.confirm = 'Les mots de passe ne correspondent pas';
     setErrors(next);
     setInfo(null);
-    if (Object.keys(next).length) return;
+    if (Object.keys(next).length || !digits) return;
 
     setSubmitting(true);
-    const result = await signUp({ fullName, phone, email, password, requestedRole: role });
+    const result = await signUp({ fullName, phone: `+${digits}`, email, password, requestedRole: role });
     setSubmitting(false);
     if (result.error) {
       // "Account created, confirm your e-mail" comes back as a form message
@@ -50,29 +59,29 @@ export default function AdminRegisterScreen() {
     >
       <View style={styles.fields}>
         <TextField label="Nom complet" placeholder="Prénom Nom" value={fullName} onChangeText={setFullName} error={errors.fullName} />
-        <FieldRow>
-          <TextField
-            label="Téléphone"
-            placeholder="06 123 45 67"
-            keyboardType="phone-pad"
-            value={phone}
-            onChangeText={setPhone}
-            error={errors.phone}
-          />
-          <TextField
-            label="Adresse e-mail"
-            placeholder="prenom@zoko.cg"
-            keyboardType="email-address"
-            autoCapitalize="none"
-            value={email}
-            onChangeText={setEmail}
-            error={errors.email}
-          />
-        </FieldRow>
+        <PhoneField
+          label="Téléphone"
+          variant="admin"
+          country={country}
+          onCountryChange={setCountry}
+          value={phone}
+          onChangeText={setPhone}
+          error={errors.phone}
+        />
+        <TextField
+          label="Adresse e-mail"
+          placeholder="prenom@zoko.cg"
+          keyboardType="email-address"
+          autoCapitalize="none"
+          value={email}
+          onChangeText={setEmail}
+          error={errors.email}
+        />
         <FieldRow>
           <TextField label="Mot de passe" secure value={password} onChangeText={setPassword} error={errors.password} />
           <TextField label="Confirmer" secure value={confirm} onChangeText={setConfirm} error={errors.confirm} />
         </FieldRow>
+        <PasswordRules password={password} />
         <Choice
           label="Rôle demandé"
           options={REQUESTABLE_ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r] }))}

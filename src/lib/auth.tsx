@@ -137,7 +137,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     if (error) {
       if (error.code === 'user_already_exists') return { error: 'Un compte existe déjà avec cet e-mail.', field: 'email' };
-      if (error.code === 'weak_password') return { error: 'Mot de passe trop faible', field: 'password' };
+      if (error.code === 'weak_password')
+        return { error: 'Mot de passe trop faible : 8 caractères minimum, avec une lettre, un chiffre et un caractère spécial.', field: 'password' };
       if (error.code === 'email_address_invalid') {
         return { error: 'Cette adresse e-mail est refusée. Vérifiez-la ou utilisez-en une autre.', field: 'email' };
       }

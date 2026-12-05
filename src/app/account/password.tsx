@@ -5,6 +5,8 @@ import { accountStyles as s } from '../../components/account-styles';
 import { ScreenHeader } from '../../components/screen-header';
 import { ZokoButton } from '../../components/zoko-button';
 import { ZokoInput } from '../../components/zoko-input';
+import { PasswordRules } from '../../components/password-rules';
+import { passwordError } from '../../lib/password';
 import { useAuth } from '../../lib/auth';
 import { supabase } from '../../lib/supabase';
 
@@ -22,7 +24,8 @@ export default function PasswordScreen() {
   async function save() {
     const e: Errors = {};
     if (!current) e.current = 'Entrez votre mot de passe actuel';
-    if (next.length < 8) e.next = 'Au moins 8 caractères';
+    const weak = passwordError(next);
+    if (weak) e.next = weak;
     else if (next === current) e.next = 'Choisissez un mot de passe différent de l’actuel';
     if (confirm !== next) e.confirm = 'Les mots de passe ne correspondent pas';
     setErrors(e);
@@ -46,7 +49,7 @@ export default function PasswordScreen() {
     setSaving(false);
     if (error) {
       setErrors({
-        form: error.code === 'weak_password' ? 'Mot de passe trop faible' : 'Changement impossible. Réessayez plus tard.',
+        form: error.code === 'weak_password' ? 'Mot de passe trop faible : choisissez-en un plus long ou plus varié.' : 'Changement impossible. Réessayez plus tard.',
       });
       return;
     }
@@ -75,13 +78,14 @@ export default function PasswordScreen() {
           <ZokoInput
             label="Nouveau mot de passe"
             icon="lock-closed-outline"
-            placeholder="8 caractères minimum"
+            placeholder="8 caractères, chiffre et caractère spécial"
             password
             textContentType="newPassword"
             value={next}
             onChangeText={setNext}
             error={errors.next}
           />
+          <PasswordRules password={next} />
           <ZokoInput
             label="Confirmer le nouveau mot de passe"
             icon="lock-closed-outline"

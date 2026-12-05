@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { LoadError, Loading } from '../../components/load-state';
 import { NightNotice } from '../../components/night-notice';
 import { DriverPicker, type Driver, type DriversState } from '../../components/driver-picker';
-import { DayPicker, Segmented, TimePicker } from '../../components/pickers';
+import { DayPicker, Segmented, TimePicker, type SlotState } from '../../components/pickers';
 import { VehicleImage } from '../../components/vehicle-image';
 import { ZokoButton } from '../../components/zoko-button';
 import { ZokoInput } from '../../components/zoko-input';
@@ -56,7 +56,7 @@ type Promo = {
   discount_value: number;
 };
 
-type Availability = { state: 'loading' } | { state: 'ok'; count: number } | { state: 'error' };
+type Availability = { state: 'loading' } | { state: 'ok'; count: number; occupied?: boolean } | { state: 'error' };
 
 type Errors = { pickup?: string; phone?: string; license?: string; promo?: string; form?: string };
 
@@ -184,7 +184,41 @@ function BookingForm({ vehicle, settings, params, existing }: FormProps) {
     };
   }, [startAt, duration, vehicle.id, existing]);
 
-  const unavailable = availability.state === 'ok' && availability.count === 0;
+  // Every start time of the chosen day: taken by a confirmed (paid) booking = « Occupé »
+  const dayKey = `${date}|${duration}`;
+  const [slotStates, setSlotStates] = useState<{ key: string; states: Record<string, SlotState> } | null>(null);
+  const dayStates = slotStates?.key === dayKey ? slotStates.states : {};
+
+  useEffect(() => {
+    if (!date || !duration) return;
+    let active = true;
+    const starts = slots.map((t) => toTimestamp(date, t, settings.utc_offset));
+    const byTime = new Map(starts.map((iso, i) => [new Date(iso).getTime(), slots[i]]));
+    supabase
+      .rpc('model_slot_states', {
+        p_model_id: vehicle.id,
+        p_starts: starts,
+        p_duration: duration,
+        ...(existing && { p_exclude_reservation: existing.id }),
+      })
+      .then(({ data, error }) => {
+        if (!active || error) return; // no marks if the check fails: the badge still checks the chosen slot
+        const states: Record<string, SlotState> = {};
+        for (const row of (data as { start_at: string; state: SlotState }[] | null) ?? []) {
+          const t = byTime.get(new Date(row.start_at).getTime());
+          if (t) states[t] = row.state;
+        }
+        setSlotStates({ key: `${date}|${duration}`, states });
+      });
+    return () => {
+      active = false;
+    };
+    // slots come from settings: the key covers them
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [date, duration, vehicle.id, existing, settings.utc_offset, settings.booking_hours]);
+
+  const slotOccupied = dayStates[time] === 'occupied';
+  const unavailable = (availability.state === 'ok' && availability.count === 0) || !!dayStates[time];
 
   // Drivers free for the chosen slot (only fetched when a driver is wanted)
   const [driversChecked, setDriversChecked] = useState<{ key: string; result: DriversState } | null>(null);
@@ -193,7 +227,13 @@ function BookingForm({ vehicle, settings, params, existing }: FormProps) {
   useEffect(() => {
     if (!withDriver || !startAt || !duration) return;
     let active = true;
-    const args = { p_start: startAt, p_duration: duration, ...(existing && { p_exclude_reservation: existing.id }) };
+    // Only drivers allowed to drive this model
+    const args = {
+      p_start: startAt,
+      p_duration: duration,
+      p_model_id: vehicle.id,
+      ...(existing && { p_exclude_reservation: existing.id }),
+    };
     supabase.rpc('available_drivers', args).then(({ data, error }) => {
       if (!active) return;
       setDriversChecked({
@@ -204,7 +244,7 @@ function BookingForm({ vehicle, settings, params, existing }: FormProps) {
     return () => {
       active = false;
     };
-  }, [withDriver, startAt, duration, existing]);
+  }, [withDriver, startAt, duration, existing, vehicle.id]);
 
   const driverTaken =
     withDriver &&
@@ -251,7 +291,10 @@ function BookingForm({ vehicle, settings, params, existing }: FormProps) {
     if (!digits) next.phone = 'Entrez un numéro valide (ex. 06 123 45 67)';
     if (!withDriver && !license.trim()) next.license = 'Indiquez votre numéro de permis de conduire';
     if (driverTaken) next.form = 'Le chauffeur choisi n’est pas libre à ce créneau. Choisissez-en un autre.';
-    if (unavailable) next.form = 'Ce véhicule n’est plus disponible à ce créneau. Choisissez une autre date ou heure.';
+    if (unavailable)
+      next.form = slotOccupied
+        ? 'Ce créneau est occupé : une réservation confirmée l’a déjà pris. Choisissez une autre date ou heure.'
+        : 'Ce véhicule n’est plus disponible à ce créneau. Choisissez une autre date ou heure.';
     setErrors(next);
     if (Object.keys(next).length > 0 || !session || !startAt || !digits) return;
 
@@ -379,7 +422,13 @@ function BookingForm({ vehicle, settings, params, existing }: FormProps) {
 
       {/* Time */}
       <Field label="Heure de début">
-        <TimePicker slots={slots} value={time} onChange={setTime} isNight={(t) => isNightTime(t, settings.night_hours)} />
+        <TimePicker
+          slots={slots}
+          value={time}
+          onChange={setTime}
+          isNight={(t) => isNightTime(t, settings.night_hours)}
+          slotState={(t) => dayStates[t]}
+        />
       </Field>
       {time && isNightTime(time, settings.night_hours) ? <NightNotice settings={settings} withDriver={withDriver} /> : null}
 
@@ -393,7 +442,13 @@ function BookingForm({ vehicle, settings, params, existing }: FormProps) {
       </Field>
 
       {/* Availability */}
-      <AvailabilityBadge availability={availability} />
+      <AvailabilityBadge
+        availability={
+          dayStates[time] && availability.state !== 'error'
+            ? { state: 'ok', count: 0, occupied: slotOccupied }
+            : availability
+        }
+      />
       {backToPending && (
         <Text style={styles.warning}>
           Changer la date, l’heure, la durée ou le chauffeur remet votre réservation en attente : un agent devra la
@@ -546,7 +601,11 @@ function AvailabilityBadge({ availability }: { availability: Availability }) {
         color={free ? Colors.success : Colors.danger}
       />
       <Text style={[styles.badgeText, { color: free ? Colors.success : Colors.danger }]}>
-        {free ? 'Disponible à ce créneau' : 'Indisponible à ce créneau'}
+        {free
+          ? 'Disponible à ce créneau'
+          : availability.occupied
+            ? 'Occupé : ce créneau est déjà réservé et confirmé'
+            : 'Indisponible à ce créneau'}
       </Text>
     </View>
   );

@@ -636,14 +636,18 @@ function AssignSheet({ visible, reservation: r, onClose, onDone }: { visible: bo
 
   const options = useLoad(async () => {
     if (!visible) return null;
-    const [vehicles, drivers] = await Promise.all([
-      supabase.rpc('vehicles_for_reservation', { p_reservation_id: r.id }).then(unwrap),
-      r.with_driver
-        ? supabase.rpc('available_drivers', { p_start: r.start_at, p_duration: r.duration_hours, p_exclude_reservation: r.id }).then(unwrap)
-        : Promise.resolve([]),
-    ]);
-    return { vehicles: vehicles as VehicleOption[], drivers: drivers as DriverOption[] };
+    const vehicles = await supabase.rpc('vehicles_for_reservation', { p_reservation_id: r.id }).then(unwrap);
+    return { vehicles: vehicles as VehicleOption[] };
   }, [visible, r.id]);
+
+  // Free drivers allowed to drive the selected vehicle (Chauffeurs > fiche > Véhicules qu'il peut conduire)
+  const driverOptions = useLoad(async () => {
+    if (!visible || !r.with_driver || !vehicleId) return [] as DriverOption[];
+    const drivers = await supabase
+      .rpc('available_drivers', { p_start: r.start_at, p_duration: r.duration_hours, p_exclude_reservation: r.id, p_vehicle_id: vehicleId })
+      .then(unwrap);
+    return drivers as DriverOption[];
+  }, [visible, r.id, vehicleId]);
 
   async function save() {
     if (!vehicleId) return setErr('Choisissez un véhicule.');
@@ -669,10 +673,10 @@ function AssignSheet({ visible, reservation: r, onClose, onDone }: { visible: bo
   const selected = options.data?.vehicles.find((v) => v.vehicle_id === vehicleId);
   const partnerVehicle = !!selected?.owner_name;
   const byOwnerNow = r.with_driver && partnerVehicle && (selected?.drive_mode === 'owner' || (selected?.drive_mode === 'either' && ownerDrives));
-  const drivers = options.data?.drivers ?? [];
-  // Keep the client's (or current) driver in the list even if the RPC filtered it out
+  const drivers = driverOptions.data ?? [];
+  // Keep the client's (or current) driver in the list even if the RPC filtered it out (same vehicle only)
   const driverChoices: { value: string; label: string }[] = [
-    ...(r.driver_id && !drivers.some((d) => d.driver_id === r.driver_id) && r.driver_name
+    ...(r.driver_id && vehicleId === r.vehicle_id && !drivers.some((d) => d.driver_id === r.driver_id) && r.driver_name
       ? [{ value: r.driver_id, label: `${r.driver_name} (actuel)` }]
       : []),
     ...drivers.map((d) => ({ value: d.driver_id, label: d.full_name + (d.driver_id === r.driver_id ? ' (demandé)' : '') })),
@@ -752,8 +756,17 @@ function AssignSheet({ visible, reservation: r, onClose, onDone }: { visible: bo
           ) : r.with_driver ? (
             <>
               <Text style={ui.strong}>Chauffeur</Text>
-              {driverChoices.length === 0 ? (
-                <Notice tone="warning" text="Aucun chauffeur libre sur ce créneau. Vous pouvez confirmer et l’attribuer plus tard." />
+              {!vehicleId ? (
+                <Text style={ui.muted}>Choisissez d’abord le véhicule : seuls les chauffeurs habilités à le conduire sont proposés.</Text>
+              ) : driverOptions.loading ? (
+                <Loading />
+              ) : driverOptions.error ? (
+                <LoadError message={driverOptions.error} onRetry={driverOptions.reload} />
+              ) : driverChoices.length === 0 ? (
+                <Notice
+                  tone="warning"
+                  text="Aucun chauffeur libre et habilité sur ce véhicule à ce créneau. Habilitez-en un (Chauffeurs > fiche) ou confirmez et attribuez plus tard."
+                />
               ) : (
                 <Choice
                   options={[{ value: '', label: 'Plus tard' }, ...driverChoices]}

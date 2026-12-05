@@ -26,6 +26,7 @@ import { formatDate, formatDateTime } from '../../../../lib/admin/labels';
 import { DRIVE_MODE_LABELS, PARTNER_LABELS, PARTNER_TONES, type AdminPartnerStatus } from '../../../../lib/admin/partner-labels';
 import { errorMessage, unwrap, useLoad } from '../../../../lib/admin/use-load';
 import { supabase } from '../../../../lib/supabase';
+import { passwordError } from '../../../../lib/password';
 
 type Partner = {
   profile_id: string;
@@ -385,6 +386,8 @@ function PartnerDriverAccess({ partnerId, access, onSaved }: { partnerId: string
   const [done, setDone] = useState(false);
 
   async function save() {
+    const weak = passwordError(password);
+    if (weak) return setErr(weak);
     setSaving(true);
     setErr(null);
     setDone(false);
@@ -415,7 +418,7 @@ function PartnerDriverAccess({ partnerId, access, onSaved }: { partnerId: string
           placeholder="chauffeur.prenom@exemple.com"
           hint={access ? undefined : 'Différent de l’e-mail de son compte client.'}
         />
-        <TextField label={access ? 'Nouveau mot de passe' : 'Mot de passe'} value={password} onChangeText={setPassword} secure placeholder="8 caractères minimum" />
+        <TextField label={access ? 'Nouveau mot de passe' : 'Mot de passe'} value={password} onChangeText={setPassword} secure placeholder="8 car., chiffre, caractère spécial" />
       </FieldRow>
       <FormError message={err} />
       {done && <Notice tone="success" text="Accès enregistré. Communiquez l’e-mail et le mot de passe au partenaire." />}
