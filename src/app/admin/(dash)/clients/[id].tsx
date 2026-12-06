@@ -24,7 +24,8 @@ import { LoadError, Loading } from '../../../../components/load-state';
 import { formatDate, formatDateTime, formatMoney, paymentState, RESERVATION_STATUS, type ReservationStatus } from '../../../../lib/admin/labels';
 import { can, ROLE_LABELS, type Role } from '../../../../lib/admin/roles';
 import { errorMessage, unwrap, useLoad } from '../../../../lib/admin/use-load';
-import { useAuth } from '../../../../lib/auth';
+import { EMAIL_RE, useAuth } from '../../../../lib/auth';
+import { resetPasswordUrl } from '../../../../lib/password';
 import { supabase } from '../../../../lib/supabase';
 
 type Client = {
@@ -143,24 +144,48 @@ function ClientForm({ client: c, onSaved }: { client: Client; onSaved: () => voi
   const manage = can(profile?.role, 'clients.manage');
   const [fullName, setFullName] = useState(c.full_name);
   const [phone, setPhone] = useState(c.phone ?? '');
+  const [email, setEmail] = useState(c.email ?? '');
   const [active, setActive] = useState(c.is_active);
   const [saving, setSaving] = useState(false);
+  const [sending, setSending] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
 
   async function save() {
     if (fullName.trim().length < 2) return setErr('Nom trop court.');
+    const newEmail = email.trim().toLowerCase();
+    const emailChanged = newEmail !== (c.email ?? '').toLowerCase();
+    if (emailChanged && !EMAIL_RE.test(newEmail)) return setErr('Adresse e-mail invalide.');
     setSaving(true);
     setErr(null);
     setInfo(null);
+    if (emailChanged) {
+      const { error: e } = await supabase.rpc('admin_set_client_email', { p_user_id: c.id, p_email: newEmail });
+      if (e) {
+        setSaving(false);
+        return setErr(errorMessage(e, 'E-mail non modifié.'));
+      }
+    }
     const { error } = await supabase
       .from('profiles')
       .update({ full_name: fullName.trim(), phone: phone.trim() || null, is_active: active })
       .eq('id', c.id);
     setSaving(false);
     if (error) return setErr(errorMessage(error, 'Enregistrement impossible.'));
-    setInfo('Enregistré.');
+    setInfo(emailChanged ? `Enregistré. Le client se connecte désormais avec ${newEmail} (même mot de passe).` : 'Enregistré.');
     onSaved();
+  }
+
+  // Password forgotten: e-mail a link to choose a new one (page reset-password.tsx)
+  async function sendPasswordLink() {
+    if (!c.email) return setErr('Ce client n’a pas d’adresse e-mail.');
+    setSending(true);
+    setErr(null);
+    setInfo(null);
+    const { error } = await supabase.auth.resetPasswordForEmail(c.email, { redirectTo: resetPasswordUrl() });
+    setSending(false);
+    if (error) return setErr(errorMessage(error, 'E-mail non envoyé.'));
+    setInfo(`Lien envoyé à ${c.email}. Le client clique dessus pour choisir un nouveau mot de passe (pensez aux courriers indésirables).`);
   }
 
   async function remove() {
@@ -191,6 +216,16 @@ function ClientForm({ client: c, onSaved }: { client: Client; onSaved: () => voi
         <TextField label="Nom complet" value={fullName} onChangeText={setFullName} editable={manage} />
         <TextField label="Téléphone" keyboardType="phone-pad" value={phone} onChangeText={setPhone} editable={manage} />
       </FieldRow>
+      {manage && (
+        <TextField
+          label="E-mail de connexion"
+          keyboardType="email-address"
+          autoCapitalize="none"
+          value={email}
+          onChangeText={setEmail}
+          hint="Le client se connecte avec cette adresse. Son mot de passe ne change pas."
+        />
+      )}
       {c.phone ? (
         <View style={ui.wrap}>
           <Button title="Appeler" small variant="outline" icon="call-outline" onPress={() => Linking.openURL(`tel:${c.phone!.replace(/\s/g, '')}`)} />
@@ -202,8 +237,17 @@ function ClientForm({ client: c, onSaved }: { client: Client; onSaved: () => voi
           <Toggle label="Compte actif" hint="Désactivé = le client ne peut plus réserver" value={active} onChange={setActive} />
           <FormError message={err} />
           {info && <Notice tone="success" text={info} />}
-          <View style={ui.row}>
+          <View style={ui.wrap}>
             <Button title="Enregistrer" icon="save-outline" onPress={save} loading={saving} />
+            {c.email ? (
+              <Button
+                title="Envoyer un lien de mot de passe"
+                variant="outline"
+                icon="mail-outline"
+                onPress={sendPasswordLink}
+                loading={sending}
+              />
+            ) : null}
           </View>
         </>
       )}
