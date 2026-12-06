@@ -56,10 +56,15 @@ function RootNavigator() {
       {/* Shared live tracking link: anyone with the link, no account */}
       <Stack.Screen name="suivi/[token]" />
 
+      {/* Password reset link from the e-mail: opens before login, and stays
+          open once the link's session is set */}
+      <Stack.Screen name="reset-password" />
+
       {/* Visitors: login, sign-up */}
       <Stack.Protected guard={!loggedIn}>
         <Stack.Screen name="login" />
         <Stack.Screen name="register" />
+        <Stack.Screen name="forgot-password" />
       </Stack.Protected>
 
       {/* Driver space: driver accounts (and partners opening a trip they drive) */}
