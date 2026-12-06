@@ -61,8 +61,7 @@ export default function LoginScreen() {
           onSubmitEditing={handleLogin}
           error={errors.password}
         />
-        {/* TODO: password reset by e-mail (needs a custom SMTP sender in Supabase) */}
-        <Pressable style={styles.forgot} hitSlop={8}>
+        <Pressable style={styles.forgot} hitSlop={8} onPress={() => router.push('/forgot-password')}>
           <Text style={styles.link}>Mot de passe oublié ?</Text>
         </Pressable>
       </View>

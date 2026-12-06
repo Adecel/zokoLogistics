@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 // Rules for every new password (sign-up, change, driver access).
 // Also set them in Supabase: Authentication > Providers > Email > password requirements.
 
@@ -18,4 +20,15 @@ export function isStrongPassword(p: string) {
 export function passwordError(p: string): string | null {
   const missing = PASSWORD_RULES.filter((r) => !r.test(p)).map((r) => r.label.toLowerCase());
   return missing.length ? `Mot de passe trop faible : il manque ${missing.join(', ')}.` : null;
+}
+
+// Where the "reset your password" e-mail link sends the person (page reset-password.tsx).
+// Native apps open the website: the link must be listed in Supabase >
+// Authentication > URL Configuration > Redirect URLs.
+export function resetPasswordUrl() {
+  const origin =
+    Platform.OS === 'web' && typeof window !== 'undefined'
+      ? window.location.origin
+      : (process.env.EXPO_PUBLIC_SITE_URL ?? 'https://zokologistics.vercel.app');
+  return `${origin}/reset-password`;
 }

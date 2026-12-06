@@ -23,7 +23,7 @@ import { LoadError, Loading } from '../../../components/load-state';
 import { PasswordRules } from '../../../components/password-rules';
 import { PhoneField } from '../../../components/phone-field';
 import { DEFAULT_COUNTRY } from '../../../lib/countries';
-import { passwordError } from '../../../lib/password';
+import { passwordError, resetPasswordUrl } from '../../../lib/password';
 import { formatPhone, internationalDigits } from '../../../lib/phone';
 import { formatDate } from '../../../lib/admin/labels';
 import { ROLE_DESCRIPTIONS, ROLE_LABELS, STAFF_ROLES, type Role } from '../../../lib/admin/roles';
@@ -58,6 +58,7 @@ function Team() {
   const [err, setErr] = useState<string | null>(null);
   const [editing, setEditing] = useState<Member | null>(null);
   const [adding, setAdding] = useState(false);
+  const [details, setDetails] = useState<Member | null>(null);
 
   const { data, error, loading, reload } = useLoad(async () => {
     const [requests, members] = await Promise.all([
@@ -160,18 +161,21 @@ function Team() {
                     <Badge label={ROLE_LABELS[m.role]} tone={m.role === 'admin' ? 'danger' : m.role === 'accountant' ? 'success' : 'info'} />
                     {!m.is_active && <Badge label="Désactivé" tone="neutral" />}
                   </View>
-                  {!me && (
-                    <View style={[ui.wrap, { justifyContent: 'flex-end' }]}>
-                      <Button title="Rôle" small variant="outline" icon="swap-horizontal-outline" onPress={() => setEditing(m)} />
-                      <Button
-                        title={m.is_active ? 'Désactiver' : 'Réactiver'}
-                        small
-                        variant="ghost"
-                        onPress={() => update(m, { is_active: !m.is_active })}
-                      />
-                      <Button title="Supprimer" small variant="danger" icon="trash-outline" onPress={() => remove(m)} />
-                    </View>
-                  )}
+                  <View style={[ui.wrap, { justifyContent: 'flex-end' }]}>
+                    <Button title="Modifier" small variant="outline" icon="create-outline" onPress={() => setDetails(m)} />
+                    {!me && (
+                      <>
+                        <Button title="Rôle" small variant="outline" icon="swap-horizontal-outline" onPress={() => setEditing(m)} />
+                        <Button
+                          title={m.is_active ? 'Désactiver' : 'Réactiver'}
+                          small
+                          variant="ghost"
+                          onPress={() => update(m, { is_active: !m.is_active })}
+                        />
+                        <Button title="Supprimer" small variant="danger" icon="trash-outline" onPress={() => remove(m)} />
+                      </>
+                    )}
+                  </View>
                 </ListRow>
               );
             })}
@@ -186,6 +190,12 @@ function Team() {
         member={editing}
         onClose={() => setEditing(null)}
         onSave={(m, role) => update(m, { role, requested_role: null }, () => setEditing(null))}
+      />
+      <EditMemberSheet
+        key={details?.id ?? 'none'}
+        member={details}
+        onClose={() => setDetails(null)}
+        onDone={reload}
       />
       <AddMemberSheet visible={adding} onClose={() => setAdding(false)} onDone={reload} />
     </Page>
@@ -210,6 +220,119 @@ function RoleSheet({ member, onClose, onSave }: { member: Member | null; onClose
     >
       <Choice options={options.map((r) => ({ value: r, label: r === 'client' ? 'Retirer l’accès (client)' : ROLE_LABELS[r] }))} value={role} onChange={setRole} />
       <Text style={ui.muted}>{ROLE_DESCRIPTIONS[role] ?? 'Plus d’accès au tableau de bord.'}</Text>
+    </Sheet>
+  );
+}
+
+// Edit a member: name, phone, login e-mail, and password (link by e-mail or new password)
+function EditMemberSheet({ member, onClose, onDone }: { member: Member | null; onClose: () => void; onDone: () => void }) {
+  // Remounted for each member (key), so the fields start from their current values
+  const [fullName, setFullName] = useState(member?.full_name ?? '');
+  const [phone, setPhone] = useState(member?.phone ?? '');
+  const [email, setEmail] = useState(member?.email ?? '');
+  const [password, setPassword] = useState('');
+  const [errors, setErrors] = useState<{ fullName?: string; phone?: string; email?: string; password?: string }>({});
+  const [err, setErr] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const [busy, setBusy] = useState<'save' | 'link' | 'password' | null>(null);
+
+  async function save() {
+    if (!member) return;
+    const next: typeof errors = {};
+    if (fullName.trim().length < 2) next.fullName = 'Entrez le nom complet';
+    if (phone.replace(/\D/g, '').length < 8) next.phone = 'Numéro invalide (ex. +242 06 123 45 67)';
+    if (!EMAIL_RE.test(email.trim())) next.email = 'Adresse e-mail invalide';
+    setErrors(next);
+    setErr(null);
+    setDone(null);
+    if (Object.keys(next).length) return;
+
+    setBusy('save');
+    const { error } = await supabase.rpc('admin_update_team_member', {
+      p_user_id: member.id,
+      p_full_name: fullName.trim(),
+      p_phone: phone.trim(),
+      p_email: email.trim(),
+    });
+    setBusy(null);
+    if (error) return setErr(errorMessage(error, 'Modifications non enregistrées.'));
+    setDone('Informations enregistrées.');
+    onDone();
+  }
+
+  async function sendLink() {
+    if (!member?.email) return setErr('Ce compte n’a pas d’adresse e-mail.');
+    setErr(null);
+    setDone(null);
+    setBusy('link');
+    const { error } = await supabase.auth.resetPasswordForEmail(member.email, { redirectTo: resetPasswordUrl() });
+    setBusy(null);
+    if (error) return setErr(errorMessage(error, 'E-mail non envoyé.'));
+    setDone(`Lien envoyé à ${member.email}. La personne clique dessus pour choisir un nouveau mot de passe.`);
+  }
+
+  async function setNewPassword() {
+    if (!member) return;
+    const weak = passwordError(password);
+    setErrors(weak ? { password: weak } : {});
+    setErr(null);
+    setDone(null);
+    if (weak) return;
+
+    setBusy('password');
+    const { error } = await supabase.rpc('admin_set_team_password', { p_user_id: member.id, p_password: password });
+    setBusy(null);
+    if (error) return setErr(errorMessage(error, 'Mot de passe non changé.'));
+    setPassword('');
+    setDone(`Nouveau mot de passe enregistré. Communiquez-le à ${member.full_name}.`);
+  }
+
+  return (
+    <Sheet visible={!!member} title={`Modifier ${member?.full_name ?? ''}`} onClose={onClose}>
+      <TextField label="Nom complet" value={fullName} onChangeText={setFullName} error={errors.fullName} />
+      <FieldRow>
+        <TextField label="Téléphone" keyboardType="phone-pad" placeholder="+242 06 123 45 67" value={phone} onChangeText={setPhone} error={errors.phone} />
+        <TextField
+          label="E-mail de connexion"
+          keyboardType="email-address"
+          autoCapitalize="none"
+          value={email}
+          onChangeText={setEmail}
+          error={errors.email}
+        />
+      </FieldRow>
+      <View style={ui.row}>
+        <Button title="Enregistrer" icon="checkmark" onPress={save} loading={busy === 'save'} />
+      </View>
+
+      <Text style={ui.strong}>Mot de passe</Text>
+      <Text style={ui.muted}>
+        Le mot de passe actuel ne peut pas être renvoyé (il est chiffré). Envoyez un lien pour que la personne en choisisse un
+        nouveau, ou définissez-en un vous-même.
+      </Text>
+      <View style={ui.row}>
+        <Button
+          title="Envoyer un lien par e-mail"
+          variant="outline"
+          icon="mail-outline"
+          onPress={sendLink}
+          loading={busy === 'link'}
+        />
+      </View>
+      <TextField label="Nouveau mot de passe" secure value={password} onChangeText={setPassword} error={errors.password} />
+      <PasswordRules password={password} />
+      <View style={ui.row}>
+        <Button
+          title="Définir ce mot de passe"
+          variant="outline"
+          icon="key-outline"
+          onPress={setNewPassword}
+          loading={busy === 'password'}
+        />
+      </View>
+
+      <FormError message={err} />
+      {done && <Notice tone="success" text={done} />}
     </Sheet>
   );
 }
