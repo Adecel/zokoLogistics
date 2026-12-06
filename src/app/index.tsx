@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Redirect, router } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { useEffect } from 'react';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ZokoButton } from '../components/zoko-button';
 import { ZokoLogo } from '../components/zoko-logo';
@@ -10,9 +11,19 @@ import { isStaff } from '../lib/admin/roles';
 import { useAuth } from '../lib/auth';
 import { useSettings } from '../lib/settings';
 
+// Password reset link that landed on the home page (Supabase falls back to the
+// Site URL when the redirect address is not allowed): open reset-password.tsx
+const recoveryLink =
+  Platform.OS === 'web' && typeof window !== 'undefined' && /(^|[#&])type=recovery(&|$)/.test(window.location.hash);
+
 export default function WelcomeScreen() {
   const { session, profile } = useAuth();
   const { settings } = useSettings();
+
+  useEffect(() => {
+    if (recoveryLink) window.location.replace(`/reset-password${window.location.hash}`);
+  }, []);
+  if (recoveryLink) return null;
 
   // Already logged in: team members go to the dashboard, drivers to their space, clients to the app
   if (session && !profile) return null; // wait for the role
