@@ -12,6 +12,7 @@ import { ZokoButton } from '../../components/zoko-button';
 import { ZokoInput } from '../../components/zoko-input';
 import { PlacePicker } from '../../components/place-picker';
 import { ZonePicker } from '../../components/zone-picker';
+import { NearbyVehiclesList } from '../../components/nearby-vehicles-list';
 import { formatPrice } from '../../constants/vehicles';
 import { Colors, Fonts, Radius, Spacing } from '../../constants/zoko';
 import { useAuth } from '../../lib/auth';
@@ -21,13 +22,16 @@ import {
   citiesOf,
   EMPTY_PLACE,
   fetchRideQuote,
+  fetchNearbyVehicles,
   placeAddress,
   requestRideEstimate,
   useRidePlaces,
   useRideZones,
   type PlaceChoice,
   type RideQuote,
+  type NearbyVehicle,
 } from '../../lib/rides';
+import { useClientLocation } from '../../lib/location';
 import { cashEnabled, isNightAt, useSettings, type Settings } from '../../lib/settings';
 import { supabase } from '../../lib/supabase';
 
@@ -105,6 +109,13 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
   // Route without any price: the AI estimates its distance once, then the quote shows estimated prices
   const [estimating, setEstimating] = useState<string | null>(null);
 
+  // Localisation du client et véhicules proches
+  const { location: clientLocation, hasPermission } = useClientLocation();
+  const [nearbyVehicles, setNearbyVehicles] = useState<NearbyVehicle[]>([]);
+  const [nearbyLoading, setNearbyLoading] = useState(false);
+  const [nearbyError, setNearbyError] = useState<string | null>(null);
+  const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
+
   useEffect(() => {
     if (!from || !to || !routeKey) return;
     let active = true;
@@ -127,6 +138,46 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
     };
   }, [from, to, routeKey, settings.ride_ai_estimates_enabled]);
 
+  // Fetch nearby vehicles when model is selected and client location is available
+  useEffect(() => {
+    if (!modelId || !clientLocation) return;
+
+    let active = true;
+
+    (async () => {
+      if (active) {
+        setNearbyLoading(true);
+        setNearbyError(null);
+      }
+
+      try {
+        const nearby = await fetchNearbyVehicles(
+          clientLocation.latitude,
+          clientLocation.longitude,
+          modelId,
+          50
+        );
+        if (active) {
+          setNearbyVehicles(nearby);
+          if (nearby.length > 0) {
+            setSelectedVehicleId(nearby[0].id); // Auto-select closest vehicle
+          }
+          setNearbyLoading(false);
+        }
+      } catch (e) {
+        if (active) {
+          setNearbyError((e as Error).message);
+          setNearbyVehicles([]);
+          setNearbyLoading(false);
+        }
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [modelId, clientLocation]);
+
   const current = quote && quote.key === routeKey ? quote : null;
   const options = current?.items ?? [];
   const chosen = options.find((o) => o.model_id === modelId && o.available_count > 0);
@@ -140,6 +191,8 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
     setPickup(EMPTY_PLACE);
     setDropoff(EMPTY_PLACE);
     setModelId(null);
+    setNearbyVehicles([]);
+    setSelectedVehicleId(null);
   }
 
   async function submit() {
@@ -207,6 +260,8 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
             if (id !== from) setPickup(EMPTY_PLACE);
             setFrom(id);
             setModelId(null);
+            setNearbyVehicles([]);
+            setSelectedVehicleId(null);
           }}
           error={errors.from}
         />
@@ -219,6 +274,8 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
             if (id !== to) setDropoff(EMPTY_PLACE);
             setTo(id);
             setModelId(null);
+            setNearbyVehicles([]);
+            setSelectedVehicleId(null);
           }}
           error={errors.to}
         />
@@ -280,6 +337,45 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
             );
           })}
           {errors.vehicle ? <Text style={styles.error}>{errors.vehicle}</Text> : null}
+        </View>
+      )}
+
+      {/* Nearby vehicles section when model is selected */}
+      {modelId && clientLocation && (
+        <View style={styles.card}>
+          <View style={styles.rowBetween}>
+            <Text style={styles.cardTitle}>Véhicules proches</Text>
+            <Pressable
+              onPress={() => {
+                setNearbyLoading(true);
+                setNearbyError(null);
+              }}
+              hitSlop={8}
+              accessibilityLabel="Actualiser les véhicules"
+            >
+              <Ionicons name="refresh" size={18} color={Colors.primary} />
+            </Pressable>
+          </View>
+          {!hasPermission && (
+            <Text style={styles.muted}>
+              Permission de localisation requise pour voir les véhicules proches.
+            </Text>
+          )}
+          {hasPermission && (
+            <NearbyVehiclesList
+              vehicles={nearbyVehicles}
+              selectedVehicleId={selectedVehicleId ?? undefined}
+              onSelectVehicle={setSelectedVehicleId}
+              loading={nearbyLoading}
+              error={nearbyError ?? undefined}
+              onRetry={() => {
+                // Trigger a refetch by toggling modelId
+                const temp = modelId;
+                setModelId(null);
+                setTimeout(() => setModelId(temp), 100);
+              }}
+            />
+          )}
         </View>
       )}
 
