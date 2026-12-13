@@ -94,3 +94,72 @@ export async function requestRideEstimate(from: string, to: string): Promise<boo
 export function routeLabel(from: string | null | undefined, to: string | null | undefined) {
   return `${from ?? '?'} → ${to ?? '?'}`;
 }
+
+// =====================================================================
+// Immediate rides by GPS location (Bolt/inDriver style)
+// =====================================================================
+
+export type NearbyVehicle = {
+  id: string;
+  model_id: string;
+  brand: string;
+  model_name: string;
+  plate_number: string | null;
+  color: string | null;
+  seats: number;
+  photos: string[];
+  latitude: number;
+  longitude: number;
+  distance_km: number;
+  owner_id: string | null;
+  available_now: boolean;
+};
+
+// Fetch nearby vehicles for a specific model
+export async function fetchNearbyVehicles(
+  clientLatitude: number,
+  clientLongitude: number,
+  modelId: string,
+  maxDistanceKm: number = 50
+): Promise<NearbyVehicle[]> {
+  if (!isSupabaseConfigured) throw new Error(NOT_CONFIGURED);
+  const { data, error } = await supabase.rpc('nearby_vehicles_for_ride', {
+    p_client_latitude: clientLatitude,
+    p_client_longitude: clientLongitude,
+    p_model_id: modelId,
+    p_max_distance_km: maxDistanceKm,
+  });
+  if (error) throw new Error('Impossible de charger les véhicules proches. Vérifiez votre connexion.');
+  return (data as NearbyVehicle[]) || [];
+}
+
+// Fetch all nearby available vehicles (any model)
+export async function fetchNearbyAvailableVehicles(
+  clientLatitude: number,
+  clientLongitude: number,
+  maxDistanceKm: number = 50
+): Promise<NearbyVehicle[]> {
+  if (!isSupabaseConfigured) throw new Error(NOT_CONFIGURED);
+  const { data, error } = await supabase.rpc('nearby_available_vehicles', {
+    p_client_latitude: clientLatitude,
+    p_client_longitude: clientLongitude,
+    p_max_distance_km: maxDistanceKm,
+  });
+  if (error) throw new Error('Impossible de charger les véhicules proches. Vérifiez votre connexion.');
+  return (data as NearbyVehicle[]) || [];
+}
+
+// Update vehicle location (called by driver app)
+export async function updateVehicleLocation(
+  vehicleId: string,
+  latitude: number,
+  longitude: number
+): Promise<void> {
+  if (!isSupabaseConfigured) throw new Error(NOT_CONFIGURED);
+  const { error } = await supabase.rpc('update_vehicle_location', {
+    p_vehicle_id: vehicleId,
+    p_latitude: latitude,
+    p_longitude: longitude,
+  });
+  if (error) throw new Error('Impossible de mettre à jour la position. Vérifiez votre connexion.');
+}
