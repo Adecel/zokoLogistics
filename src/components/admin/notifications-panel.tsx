@@ -8,7 +8,7 @@ import { fetchTeamPresence, PRESENCE_COLORS, presenceOf, type TeamMember } from 
 import { can, ROLE_LABELS } from '../../lib/admin/roles';
 import { useAuth } from '../../lib/auth';
 import { errorMessage } from '../../lib/admin/use-load';
-import { useNotifications, type AppNotification, type DriverHelpData } from '../../lib/notifications';
+import { chatData, useNotifications, type AppNotification, type DriverHelpData } from '../../lib/notifications';
 import { phoneDigits } from '../../lib/phone';
 import { supabase } from '../../lib/supabase';
 import { Button, Empty, FormError, Notice, Sheet, ui } from './ui';
@@ -51,7 +51,11 @@ export function NotificationsBell({ color = Colors.navy }: { color?: string }) {
   function press(n: AppNotification) {
     markRead(n.id);
     setOpen(false);
+    const chat = chatData(n);
     if (isHelp(n)) setHelp(n);
+    // New message: open the conversation (internal chat or customer service)
+    else if (chat?.kind === 'team_chat') router.navigate(`/admin/messages?channel=${encodeURIComponent(chat.channel ?? 'general')}` as Href);
+    else if (chat?.kind === 'support_chat' && chat.conversation_id) router.navigate(`/admin/support?c=${chat.conversation_id}` as Href);
     else if (n.reservation_id && canOpenReservation) router.navigate(`/admin/reservations/${n.reservation_id}` as Href);
     else setDetail(n);
   }
@@ -79,7 +83,17 @@ export function NotificationsBell({ color = Colors.navy }: { color?: string }) {
           <View key={n.id} style={[styles.item, !n.read_at && styles.itemUnread, isHelp(n) && styles.itemHelp]}>
             <Pressable onPress={() => press(n)} style={styles.itemMain}>
               <Ionicons
-                name={isHelp(n) ? 'alert-circle' : n.read_at ? 'mail-open-outline' : 'mail-unread-outline'}
+                name={
+                  isHelp(n)
+                    ? 'alert-circle'
+                    : chatData(n)?.kind === 'support_chat'
+                      ? 'headset-outline'
+                      : chatData(n)
+                        ? 'chatbubbles-outline'
+                        : n.read_at
+                          ? 'mail-open-outline'
+                          : 'mail-unread-outline'
+                }
                 size={20}
                 color={isHelp(n) ? Colors.danger : n.read_at ? Colors.textMuted : Colors.primary}
               />
@@ -101,7 +115,7 @@ export function NotificationsBell({ color = Colors.navy }: { color?: string }) {
         {detail?.body ? <Text style={ui.body}>{detail.body}</Text> : null}
         {detail ? <Text style={ui.small}>{formatDateTime(detail.created_at)}</Text> : null}
         {detail?.reservation_id && !canOpenReservation ? (
-          <Notice text="Le détail des réservations est géré par les agents et Finance. Contactez-les depuis « Équipe & messages » si besoin." />
+          <Notice text="Le détail des réservations est géré par l’admin et Finance. Contactez-les depuis « Équipe & messages » si besoin." />
         ) : null}
       </Sheet>
     </>

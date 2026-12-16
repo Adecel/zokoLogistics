@@ -8,6 +8,7 @@ import { formatBusinessDateTime } from '../../constants/dates';
 import { formatPrice } from '../../constants/vehicles';
 import { Fonts, Radius, Spacing } from '../../constants/zoko';
 import { useAuth } from '../../lib/auth';
+import { unreadSupportMessages, useNotifications } from '../../lib/notifications';
 import { fetchDriverTrips, isApproved, STAGE_LABELS, tripStage, tripTitle, type DriverTrip, type TripStage } from '../../lib/driver';
 import { useSettings } from '../../lib/settings';
 
@@ -29,6 +30,8 @@ type Tab = 'mine' | 'open';
 export default function DriverHomeScreen() {
   const { profile, signOut } = useAuth();
   const { settings } = useSettings();
+  const { items: notifications, unread } = useNotifications();
+  const chatUnread = unreadSupportMessages(notifications);
   const [trips, setTrips] = useState<DriverTrip[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -74,6 +77,18 @@ export default function DriverHomeScreen() {
           <Text style={styles.kicker}>Espace chauffeur</Text>
           <Text style={styles.hello}>Bonjour {firstName}</Text>
         </View>
+        <HeaderButton
+          icon="chatbubbles-outline"
+          label={`Discuter avec Zoko${chatUnread ? ` : ${chatUnread} non lus` : ''}`}
+          count={chatUnread}
+          onPress={() => router.push('/driver/chat')}
+        />
+        <HeaderButton
+          icon={unread ? 'notifications' : 'notifications-outline'}
+          label={`Notifications${unread ? ` : ${unread} non lues` : ''}`}
+          count={unread}
+          onPress={() => router.push('/driver/notifications')}
+        />
         <Pressable onPress={logout} hitSlop={10} style={styles.iconButton} accessibilityLabel="Se déconnecter">
           <Ionicons name="log-out-outline" size={22} color={DriverColors.text} />
         </Pressable>
@@ -164,6 +179,29 @@ export default function DriverHomeScreen() {
   );
 }
 
+function HeaderButton({
+  icon,
+  label,
+  count,
+  onPress,
+}: {
+  icon: 'chatbubbles-outline' | 'notifications' | 'notifications-outline';
+  label: string;
+  count: number;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable onPress={onPress} hitSlop={6} style={styles.iconButton} accessibilityLabel={label}>
+      <Ionicons name={icon} size={21} color={DriverColors.text} />
+      {count > 0 && (
+        <View style={styles.headerBadge}>
+          <Text style={styles.headerBadgeText}>{count > 99 ? '99+' : count}</Text>
+        </View>
+      )}
+    </Pressable>
+  );
+}
+
 function TabButton({ label, count, active, onPress }: { label: string; count: number; active: boolean; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} style={[styles.tab, active && styles.tabActive]} accessibilityState={{ selected: active }}>
@@ -181,7 +219,20 @@ const styles = StyleSheet.create({
   flex: { flex: 1, backgroundColor: DriverColors.bg },
   flex1: { flex: 1 },
   inner: { width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: Spacing.lg },
-  header: { flexDirection: 'row', alignItems: 'center', paddingVertical: Spacing.md },
+  header: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.md },
+  headerBadge: {
+    position: 'absolute',
+    top: -2,
+    right: -2,
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 4,
+    borderRadius: Radius.pill,
+    backgroundColor: DriverColors.danger,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerBadgeText: { fontFamily: Fonts.semibold, fontSize: 10, color: DriverColors.text },
   kicker: { fontFamily: Fonts.medium, fontSize: 13, color: DriverColors.accent },
   hello: { fontFamily: Fonts.bold, fontSize: 22, color: DriverColors.text },
   iconButton: { width: 42, height: 42, borderRadius: Radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: DriverColors.card },

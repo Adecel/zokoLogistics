@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { RequirePermission } from '../../../components/admin/shell';
@@ -38,7 +39,15 @@ function TeamChat() {
   const [people, setPeople] = useState<TeamPerson[] | null>(null);
   const [summary, setSummary] = useState<ChatSummary[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [channel, setChannel] = useState<string | null>(wide ? GENERAL : null);
+  // ?channel=general|<member id>: opened from a notification
+  const { channel: channelParam } = useLocalSearchParams<{ channel?: string }>();
+  const [channel, setChannel] = useState<string | null>(channelParam ?? (wide ? GENERAL : null));
+  const [fromParam, setFromParam] = useState(channelParam);
+  // A new notification opens another conversation while the page is shown
+  if (channelParam !== fromParam) {
+    setFromParam(channelParam);
+    if (channelParam) setChannel(channelParam);
+  }
   const [now, setNow] = useState(() => Date.now());
 
   const loadPeople = useCallback(async () => {

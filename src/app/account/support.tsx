@@ -47,6 +47,14 @@ export default function SupportScreen() {
       </View>
       <ScrollView contentContainerStyle={[s.inner, s.content]}>
         <Text style={s.cardTitle}>Nous contacter</Text>
+        <Contact
+          icon="chatbubbles"
+          color={Colors.navy}
+          label="Discuter avec Zoko"
+          value="Question, problème ou réclamation : un agent vous répond dans l’application"
+          trailing="chevron-forward"
+          onPress={() => router.push('/account/chat')}
+        />
         {whatsapp && (
           <Contact
             icon="logo-whatsapp"
@@ -85,7 +93,21 @@ export default function SupportScreen() {
   );
 }
 
-function Contact({ icon, color, label, value, onPress }: { icon: IconName; color: string; label: string; value?: string; onPress: () => void }) {
+function Contact({
+  icon,
+  color,
+  label,
+  value,
+  trailing = 'open-outline',
+  onPress,
+}: {
+  icon: IconName;
+  color: string;
+  label: string;
+  value?: string;
+  trailing?: IconName;
+  onPress: () => void;
+}) {
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [s.card, styles.contact, pressed && { opacity: 0.8 }]}>
       <View style={[styles.contactIcon, { backgroundColor: color }]}>
@@ -95,7 +117,7 @@ function Contact({ icon, color, label, value, onPress }: { icon: IconName; color
         <Text style={styles.contactLabel}>{label}</Text>
         {value ? <Text style={s.muted}>{value}</Text> : null}
       </View>
-      <Ionicons name="open-outline" size={18} color={Colors.textMuted} />
+      <Ionicons name={trailing} size={18} color={Colors.textMuted} />
     </Pressable>
   );
 }

@@ -10,6 +10,8 @@ import {
   type ReservationStatus,
 } from '../../../lib/admin/labels';
 import { can } from '../../../lib/admin/roles';
+import { useTeamChatUnread } from '../../../lib/admin/team-chat';
+import { useSupportUnread } from '../../../lib/support-chat';
 import { unwrap, useLoad } from '../../../lib/admin/use-load';
 import { useAuth } from '../../../lib/auth';
 import { supabase } from '../../../lib/supabase';
@@ -53,6 +55,11 @@ export default function DashboardHome() {
 
   const seeReservations = can(role, 'reservations');
   const seePayments = can(role, 'payments');
+  const seeSupport = can(role, 'support');
+  const seeTeamChat = can(role, 'team_chat');
+  // Messages received while away, kept up to date live
+  const support = useSupportUnread(seeSupport);
+  const { unread: teamUnread } = useTeamChatUnread(seeTeamChat);
 
   const { data, error, reload, loading } = useLoad(async () => {
     const [stats, upcoming] = await Promise.all([
@@ -80,6 +87,34 @@ export default function DashboardHome() {
     <Page title={`Bonjour ${hello ?? ''}`} subtitle="Vue d’ensemble de l’activité Zoko" refreshing={false} onRefresh={reload}>
       {loading && <Loading />}
       {error && <LoadError message={error} onRetry={reload} />}
+      {(seeSupport || seeTeamChat) && (
+        <Grid min={230}>
+          {seeSupport && (
+            <Stat
+              label="Service client · non lus"
+              value={support.messages}
+              icon="headset-outline"
+              tone={support.messages ? 'danger' : 'success'}
+              hint={
+                support.messages
+                  ? `De ${support.conversations} client${support.conversations > 1 ? 's' : ''} ou chauffeur${support.conversations > 1 ? 's' : ''}`
+                  : 'Aucun message en attente'
+              }
+              onPress={go('/admin/support')}
+            />
+          )}
+          {seeTeamChat && (
+            <Stat
+              label="Messages de l’équipe · non lus"
+              value={teamUnread}
+              icon="chatbubbles-outline"
+              tone={teamUnread ? 'warning' : 'neutral'}
+              hint="Espace Zoko"
+              onPress={go('/admin/messages')}
+            />
+          )}
+        </Grid>
+      )}
       {data && (
         <>
           {(seeReservations || seePayments) && (

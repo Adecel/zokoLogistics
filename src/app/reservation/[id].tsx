@@ -200,7 +200,7 @@ function headline(
           icon: 'cash-outline',
           kind: 'waiting',
           title: 'Réservation enregistrée !',
-          text: `Vous paierez en espèces ${r.with_driver ? 'au chauffeur' : 'à notre agent'} au moment de la prise en charge. Un agent va confirmer votre réservation ; vous recevrez une notification.`,
+          text: `Vous paierez en espèces ${r.with_driver ? 'au chauffeur' : 'à notre agent'} au moment de la prise en charge. Zoko va confirmer votre réservation ; vous recevrez une notification.`,
         };
       }
       if (paymentPending) {
@@ -208,7 +208,7 @@ function headline(
           icon: 'hourglass-outline',
           kind: 'waiting',
           title: 'Réservation enregistrée !',
-          text: 'Votre paiement est en cours de vérification. Un agent va confirmer votre réservation ; vous recevrez une notification.',
+          text: 'Votre paiement est en cours de vérification. Zoko va confirmer votre réservation ; vous recevrez une notification.',
         };
       }
       if (r.balance > 0) {
@@ -216,14 +216,14 @@ function headline(
           icon: 'wallet-outline',
           kind: 'waiting',
           title: 'En attente de paiement',
-          text: 'Payez votre réservation pour qu’un agent puisse la confirmer.',
+          text: 'Payez votre réservation pour que Zoko puisse la confirmer.',
         };
       }
       return {
         icon: 'hourglass-outline',
         kind: 'waiting',
         title: 'Réservation enregistrée !',
-        text: 'Un agent va vérifier et confirmer votre réservation ; vous recevrez une notification.',
+        text: 'Zoko va vérifier et confirmer votre réservation ; vous recevrez une notification.',
       };
   }
 }
@@ -261,7 +261,7 @@ function rideHeadline(r: Reservation): { icon: IconName; kind: HeadlineKind; tit
         icon: 'hourglass-outline',
         kind: 'waiting',
         title: 'Course demandée !',
-        text: 'Un agent vous attribue un véhicule et un chauffeur. Vous recevez une notification dès que c’est fait.',
+        text: 'Zoko vous attribue un véhicule et un chauffeur. Vous recevez une notification dès que c’est fait.',
       };
   }
 }
@@ -331,7 +331,7 @@ function StatusView({
       done: !!verifiedPayment,
       at: verifiedPayment?.verified_at,
     },
-    { label: 'Confirmée par un agent', done: !!r.confirmed_at, at: r.confirmed_at },
+    { label: 'Confirmée par Zoko', done: !!r.confirmed_at, at: r.confirmed_at },
     { label: 'Location en cours', done: !!r.actual_start_at, at: r.actual_start_at },
     { label: 'Terminée', done: r.status === 'completed', at: r.actual_end_at },
       ];
@@ -492,7 +492,7 @@ function StatusView({
           <MoneyRow label={r.price_is_estimate ? 'Montant estimé' : 'Montant total'} value={formatPrice(r.amount_due, currency)} />
           {r.price_is_estimate && !stopped ? (
             <Text style={styles.muted}>
-              Prix estimé{r.estimate_distance_km ? ` pour environ ${Number(r.estimate_distance_km).toLocaleString('fr-FR')} km` : ''}. Un agent le confirme
+              Prix estimé{r.estimate_distance_km ? ` pour environ ${Number(r.estimate_distance_km).toLocaleString('fr-FR')} km` : ''}. Zoko le confirme
               avant le départ ; vous verrez ici le prix définitif.
             </Text>
           ) : null}

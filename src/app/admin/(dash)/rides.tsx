@@ -24,7 +24,7 @@ import { errorMessage, unwrap, useLoad } from '../../../lib/admin/use-load';
 import { supabase } from '../../../lib/supabase';
 
 // Immediate rides: zones (arrondissements / quartiers) and the flat price of
-// each route "zone A <-> zone B" for each vehicle model. Agents can edit all of it.
+// each route "zone A <-> zone B" for each vehicle model. Managers and admins edit it; agents only see it.
 
 type Zone = { id: string; city: string; name: string; district: string | null; is_active: boolean; position: number };
 type Route = { id: string; zone_a: string; zone_b: string; duration_minutes: number };
@@ -287,7 +287,7 @@ function ZoneSheet({
       footer={
         <>
           {zone && <Button title="Supprimer" variant="danger" icon="trash-outline" onPress={remove} />}
-          <Button title="Annuler" variant="ghost" onPress={onClose} />
+          <Button safe title="Annuler" variant="ghost" onPress={onClose} />
           <Button title="Enregistrer" onPress={save} loading={saving} />
         </>
       }
@@ -370,7 +370,7 @@ function Prices({
       </Text>
       <Notice
         tone={pricedPairs === totalPairs ? 'success' : 'warning'}
-        text={`${pricedPairs} trajet(s) sur ${totalPairs} ont un prix fixé. Pour les autres, le client voit un prix estimé par IA (distance) d’après cette grille, que l’agent confirme.`}
+        text={`${pricedPairs} trajet(s) sur ${totalPairs} ont un prix fixé. Pour les autres, le client voit un prix estimé par IA (distance) d’après cette grille, que l’admin confirme.`}
       />
       <Choice label="Départ" options={zones.map((z) => ({ value: z.id, label: z.name }))} value={from.id} onChange={setFrom} />
 
@@ -520,7 +520,7 @@ function RouteSheet({
       onClose={onClose}
       footer={
         <>
-          <Button title="Annuler" variant="ghost" onPress={onClose} />
+          <Button safe title="Annuler" variant="ghost" onPress={onClose} />
           <Button title="Enregistrer" onPress={save} loading={saving} />
         </>
       }

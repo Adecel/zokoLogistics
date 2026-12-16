@@ -79,7 +79,7 @@ function DriverEditor() {
     <Page
       title={driver?.profile?.full_name ?? 'Nouveau chauffeur'}
       subtitle={driver ? 'Fiche chauffeur' : 'Le chauffeur sera proposé aux clients dès qu’il est disponible'}
-      actions={<Button title="Retour" variant="ghost" icon="arrow-back" onPress={() => router.replace('/admin/drivers')} />}
+      actions={<Button safe title="Retour" variant="ghost" icon="arrow-back" onPress={() => router.replace('/admin/drivers')} />}
     >
       <DriverForm key={driver?.profile_id ?? 'new'} driver={driver} onSaved={(newId) => (isNew ? router.replace(`/admin/drivers/${newId}`) : reload())} />
       {driver && <AppAccess key={`access-${driver.profile_id}`} driver={driver} onSaved={reload} />}

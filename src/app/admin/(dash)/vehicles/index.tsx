@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import { RequirePermission } from '../../../../components/admin/shell';
-import { Badge, Button, Card, Empty, Grid, Page, SearchBox, ui } from '../../../../components/admin/ui';
+import { Badge, Button, Card, Empty, Grid, Page, SearchBox, ui, useReadOnly } from '../../../../components/admin/ui';
 import { LoadError, Loading } from '../../../../components/load-state';
 import { VehicleImage } from '../../../../components/vehicle-image';
 import { FUEL_LABELS, TRANSMISSION_LABELS } from '../../../../constants/vehicles';
@@ -32,6 +32,7 @@ export default function VehiclesScreen() {
 }
 
 function Vehicles() {
+  const readOnly = useReadOnly();
   const [search, setSearch] = useState('');
   const { data, error, loading, reload } = useLoad(
     async () => ({
@@ -100,7 +101,7 @@ function Vehicles() {
                     <Badge key={v.id} label={v.plate_number} tone={VEHICLE_STATUS[v.status].tone} />
                   ))}
                 </View>
-                <Button title="Gérer" variant="outline" icon="create-outline" small onPress={() => router.push(`/admin/vehicles/${m.id}`)} />
+                <Button safe title={readOnly ? 'Voir' : 'Gérer'} variant="outline" icon={readOnly ? 'eye-outline' : 'create-outline'} small onPress={() => router.push(`/admin/vehicles/${m.id}`)} />
               </View>
             </Card>
           );

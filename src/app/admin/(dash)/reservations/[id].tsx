@@ -284,7 +284,7 @@ function ReservationDetail() {
       refreshing={false}
       actions={
         <>
-          <Button title="Retour" variant="ghost" icon="arrow-back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/admin/reservations'))} />
+          <Button safe title="Retour" variant="ghost" icon="arrow-back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/admin/reservations'))} />
           {isAdmin && <Button title="Supprimer" variant="danger" icon="trash-outline" onPress={deleteReservation} small />}
         </>
       }
@@ -383,8 +383,8 @@ function ReservationDetail() {
           <InfoRow label="Téléphone du compte" value={r.client_phone} />
           <InfoRow label="Téléphone de contact" value={r.contact_phone} />
           <View style={ui.wrap}>
-            <Button title="Appeler" small variant="outline" icon="call-outline" onPress={() => Linking.openURL(`tel:${r.contact_phone.replace(/\s/g, '')}`)} />
-            <Button title="WhatsApp" small variant="outline" icon="logo-whatsapp" onPress={() => Linking.openURL(`https://wa.me/${r.contact_phone.replace(/\D/g, '')}`)} />
+            <Button safe title="Appeler" small variant="outline" icon="call-outline" onPress={() => Linking.openURL(`tel:${r.contact_phone.replace(/\s/g, '')}`)} />
+            <Button safe title="WhatsApp" small variant="outline" icon="logo-whatsapp" onPress={() => Linking.openURL(`https://wa.me/${r.contact_phone.replace(/\D/g, '')}`)} />
           </View>
         </Card>
 
@@ -497,7 +497,7 @@ function ReservationDetail() {
                   <Badge label={pst.label} tone={pst.tone} />
                 </View>
                 <View style={ui.wrap}>
-                  {p.proof_path ? <Button title="Voir la preuve" small variant="outline" icon="image-outline" onPress={() => openProof(p.proof_path!)} /> : null}
+                  {p.proof_path ? <Button safe title="Voir la preuve" small variant="outline" icon="image-outline" onPress={() => openProof(p.proof_path!)} /> : null}
                   {finance && p.status === 'pending' && (
                     <>
                       <Button title="Argent reçu" small variant="success" icon="checkmark" onPress={() => setPaymentStatus(p, 'succeeded')} />
@@ -568,7 +568,7 @@ function ReservationDetail() {
       <ChargeSheet visible={chargeOpen} reservationId={r.id} onClose={() => setChargeOpen(false)} onDone={reload} />
       <Sheet visible={!!proofUrl} title="Preuve de paiement" onClose={() => setProofUrl(null)}>
         {proofUrl ? <Image source={{ uri: proofUrl }} style={styles.proof} contentFit="contain" /> : null}
-        {proofUrl ? <Button title="Ouvrir dans un nouvel onglet" variant="outline" icon="open-outline" onPress={() => Linking.openURL(proofUrl)} /> : null}
+        {proofUrl ? <Button safe title="Ouvrir dans un nouvel onglet" variant="outline" icon="open-outline" onPress={() => Linking.openURL(proofUrl)} /> : null}
       </Sheet>
     </Page>
   );
@@ -689,7 +689,7 @@ function AssignSheet({ visible, reservation: r, onClose, onDone }: { visible: bo
       onClose={onClose}
       footer={
         <>
-          <Button title="Annuler" variant="ghost" onPress={onClose} />
+          <Button safe title="Annuler" variant="ghost" onPress={onClose} />
           <Button title={r.status === 'pending' ? 'Confirmer' : 'Enregistrer'} variant="success" onPress={save} loading={saving} />
         </>
       }
@@ -841,7 +841,7 @@ function PaymentSheet({
       onClose={onClose}
       footer={
         <>
-          <Button title="Annuler" variant="ghost" onPress={onClose} />
+          <Button safe title="Annuler" variant="ghost" onPress={onClose} />
           <Button title="Enregistrer" onPress={save} loading={saving} />
         </>
       }
@@ -893,7 +893,7 @@ function ChargeSheet({ visible, reservationId, onClose, onDone }: { visible: boo
       onClose={onClose}
       footer={
         <>
-          <Button title="Annuler" variant="ghost" onPress={onClose} />
+          <Button safe title="Annuler" variant="ghost" onPress={onClose} />
           <Button title="Ajouter" onPress={save} loading={saving} />
         </>
       }

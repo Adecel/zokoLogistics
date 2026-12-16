@@ -21,6 +21,7 @@ import {
   Toggle,
   ui,
   useConfirm,
+  useReadOnly,
 } from '../../../../components/admin/ui';
 import { LoadError, Loading } from '../../../../components/load-state';
 import { FUEL_LABELS, TRANSMISSION_LABELS } from '../../../../constants/vehicles';
@@ -102,7 +103,7 @@ function VehicleEditor() {
     <Page
       title={model ? `${model.brand} ${model.name}` : 'Nouveau véhicule'}
       subtitle={model ? 'Caractéristiques, photos, tarifs et plaques' : 'Créez le modèle, puis ajoutez photos, tarifs et plaques'}
-      actions={<Button title="Retour" variant="ghost" icon="arrow-back" onPress={() => router.replace('/admin/vehicles')} />}
+      actions={<Button safe title="Retour" variant="ghost" icon="arrow-back" onPress={() => router.replace('/admin/vehicles')} />}
     >
       <ModelForm key={model?.id ?? 'new'} model={model} onSaved={(newId) => (isNew ? router.replace(`/admin/vehicles/${newId}`) : reload())} />
       {model && data && (
@@ -228,6 +229,7 @@ function ModelForm({ model, onSaved }: { model: Model | null; onSaved: (id: stri
 // ---------------------------------------------------------------------------
 
 function Photos({ modelId, photos, onChanged }: { modelId: string; photos: Photo[]; onChanged: () => void }) {
+  const readOnly = useReadOnly();
   const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -282,7 +284,7 @@ function Photos({ modelId, photos, onChanged }: { modelId: string; photos: Photo
                 <Text style={styles.mainText}>Principale</Text>
               </View>
             )}
-            <View style={styles.photoActions}>
+            {!readOnly && <View style={styles.photoActions}>
               {i > 0 && (
                 <Pressable onPress={() => makeMain(p)} style={styles.photoBtn} accessibilityLabel="Mettre en principale">
                   <Ionicons name="star-outline" size={16} color={Colors.white} />
@@ -291,7 +293,7 @@ function Photos({ modelId, photos, onChanged }: { modelId: string; photos: Photo
               <Pressable onPress={() => remove(p)} style={styles.photoBtn} accessibilityLabel="Retirer">
                 <Ionicons name="trash-outline" size={16} color={Colors.white} />
               </Pressable>
-            </View>
+            </View>}
           </View>
         ))}
       </View>
@@ -304,6 +306,7 @@ function Photos({ modelId, photos, onChanged }: { modelId: string; photos: Photo
 // Rates: a price change closes the current rate and opens a new one (history kept)
 
 function Rates({ modelId, rates, now, onChanged }: { modelId: string; rates: Rate[]; now: number; onChanged: () => void }) {
+  const readOnly = useReadOnly();
   const confirm = useConfirm();
   const [editing, setEditing] = useState<{ duration: string; price: string; current: Rate | null } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -364,9 +367,11 @@ function Rates({ modelId, rates, now, onChanged }: { modelId: string; rates: Rat
             <Text style={ui.small}>Depuis le {formatDate(r.valid_from)}</Text>
           </View>
           <Button title="Changer le prix" small variant="outline" onPress={() => setEditing({ duration: String(r.duration_hours), price: String(r.price), current: r })} />
-          <Pressable onPress={() => stop(r)} hitSlop={8} accessibilityLabel="Retirer cette durée">
-            <Ionicons name="close-circle-outline" size={20} color={Colors.danger} />
-          </Pressable>
+          {!readOnly && (
+            <Pressable onPress={() => stop(r)} hitSlop={8} accessibilityLabel="Retirer cette durée">
+              <Ionicons name="close-circle-outline" size={20} color={Colors.danger} />
+            </Pressable>
+          )}
         </ListRow>
       ))}
       {past.length > 0 && (
@@ -388,7 +393,7 @@ function Rates({ modelId, rates, now, onChanged }: { modelId: string; rates: Rat
         onClose={() => setEditing(null)}
         footer={
           <>
-            <Button title="Annuler" variant="ghost" onPress={() => setEditing(null)} />
+            <Button safe title="Annuler" variant="ghost" onPress={() => setEditing(null)} />
             <Button title="Enregistrer" onPress={save} loading={saving} />
           </>
         }
@@ -493,7 +498,7 @@ function Fleet({ modelId, vehicles, cities, onChanged }: { modelId: string; vehi
         onClose={() => setForm({ open: false })}
         footer={
           <>
-            <Button title="Annuler" variant="ghost" onPress={() => setForm({ open: false })} />
+            <Button safe title="Annuler" variant="ghost" onPress={() => setForm({ open: false })} />
             <Button title="Enregistrer" onPress={save} loading={saving} />
           </>
         }

@@ -172,7 +172,7 @@ function PartnerDetail() {
       subtitle={`Demande du ${formatDate(p.created_at)}`}
       onRefresh={reload}
       refreshing={false}
-      actions={<Button title="Retour" variant="ghost" icon="arrow-back" onPress={() => router.replace('/admin/partners')} />}
+      actions={<Button safe title="Retour" variant="ghost" icon="arrow-back" onPress={() => router.replace('/admin/partners')} />}
     >
       <View style={ui.wrap}>
         <Badge label={PARTNER_LABELS[p.status]} tone={PARTNER_TONES[p.status]} />
@@ -189,8 +189,8 @@ function PartnerDetail() {
           {p.review_note ? <InfoRow label="Motif (refus / suspension)" value={p.review_note} /> : null}
           {phone ? (
             <View style={ui.wrap}>
-              <Button title="Appeler" small variant="outline" icon="call-outline" onPress={() => Linking.openURL(`tel:+${phone}`)} />
-              <Button title="WhatsApp" small variant="outline" icon="logo-whatsapp" onPress={() => Linking.openURL(`https://wa.me/${phone}`)} />
+              <Button safe title="Appeler" small variant="outline" icon="call-outline" onPress={() => Linking.openURL(`tel:+${phone}`)} />
+              <Button safe title="WhatsApp" small variant="outline" icon="logo-whatsapp" onPress={() => Linking.openURL(`https://wa.me/${phone}`)} />
             </View>
           ) : null}
         </Card>
@@ -284,7 +284,7 @@ function PartnerDetail() {
                     {fleet.available_now_at ? ` (depuis ${formatDateTime(fleet.available_now_at)})` : ''} · {slots} plage(s) à venir
                   </Text>
                   <View style={ui.wrap}>
-                    <Button title="Tarifs et fiche du modèle" small variant="outline" icon="pricetag-outline" onPress={() => router.push(`/admin/vehicles/${fleet.model_id}`)} />
+                    <Button safe title="Tarifs et fiche du modèle" small variant="outline" icon="pricetag-outline" onPress={() => router.push(`/admin/vehicles/${fleet.model_id}`)} />
                   </View>
                 </>
               )}
@@ -344,7 +344,7 @@ function ApproveSheet({
       onClose={onClose}
       footer={
         <>
-          <Button title="Annuler" variant="ghost" onPress={onClose} />
+          <Button safe title="Annuler" variant="ghost" onPress={onClose} />
           <Button title="Valider" variant="success" onPress={approve} loading={saving} />
         </>
       }

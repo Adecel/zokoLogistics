@@ -302,7 +302,7 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
               <Ionicons name="sparkles-outline" size={16} color={Colors.primary} />
               <Text style={styles.estimateText}>
                 Prix estimé{options[0].distance_km ? ` pour environ ${Number(options[0].distance_km).toLocaleString('fr-FR')} km` : ''}, calculé
-                d’après nos tarifs. Un agent le confirme avant le départ.
+                d’après nos tarifs. Zoko le confirme avant le départ.
               </Text>
             </View>
           )}
@@ -420,7 +420,7 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
       </View>
       <ZokoButton title="Commander la course" onPress={submit} loading={submitting} />
       <Text style={styles.hint}>
-        Courses 24 h/24, 7 j/7. Un agent confirme et vous attribue un véhicule et un chauffeur ; vous recevez une notification.
+        Courses 24 h/24, 7 j/7. Zoko confirme et vous attribue un véhicule et un chauffeur ; vous recevez une notification.
       </Text>
     </ScrollView>
   );

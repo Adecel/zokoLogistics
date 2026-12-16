@@ -451,7 +451,7 @@ function BookingForm({ vehicle, settings, params, existing }: FormProps) {
       />
       {backToPending && (
         <Text style={styles.warning}>
-          Changer la date, l’heure, la durée ou le chauffeur remet votre réservation en attente : un agent devra la
+          Changer la date, l’heure, la durée ou le chauffeur remet votre réservation en attente : Zoko devra la
           confirmer à nouveau.
         </Text>
       )}
@@ -512,7 +512,7 @@ function BookingForm({ vehicle, settings, params, existing }: FormProps) {
         error={errors.phone}
       />
       <ZokoInput
-        label="Remarque pour l’agent (facultatif)"
+        label="Remarque pour Zoko (facultatif)"
         icon="chatbubble-ellipses-outline"
         placeholder="Ex. vol à l’arrivée, nombre de bagages…"
         value={notes}

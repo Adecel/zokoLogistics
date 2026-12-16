@@ -31,6 +31,19 @@ import { TONES, type Tone } from '../../lib/admin/labels';
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 
+// Read-only page (agent): edit buttons are hidden, fields and switches can't be changed.
+// Only buttons marked `safe` (back, cancel, open, call…) stay. The database refuses
+// the writes anyway: this is only so the agent doesn't see actions he can't do.
+const ReadOnlyContext = createContext(false);
+
+export function ReadOnlyProvider({ value, children }: { value: boolean; children: ReactNode }) {
+  return <ReadOnlyContext.Provider value={value}>{children}</ReadOnlyContext.Provider>;
+}
+
+export function useReadOnly() {
+  return useContext(ReadOnlyContext);
+}
+
 // Computer (sidebar, tables) vs phone (menu, stacked cards)
 export const WIDE_BREAKPOINT = 960;
 export function useIsWide() {
@@ -241,6 +254,7 @@ export function Button({
   small,
   loading,
   disabled,
+  safe,
 }: {
   title: string;
   onPress?: () => void;
@@ -249,8 +263,11 @@ export function Button({
   small?: boolean;
   loading?: boolean;
   disabled?: boolean;
+  safe?: boolean; // changes nothing (back, open, call…): stays on read-only pages
 }) {
+  const readOnly = useReadOnly();
   const v = BUTTONS[variant];
+  if (readOnly && !safe) return null;
   return (
     <Pressable
       onPress={onPress}
@@ -295,7 +312,7 @@ export function TextField({
   secure,
   hint,
   autoCapitalize,
-  editable = true,
+  editable: editableProp = true,
 }: {
   label: string;
   value: string;
@@ -310,6 +327,8 @@ export function TextField({
   editable?: boolean;
 }) {
   const [focused, setFocused] = useState(false);
+  const readOnly = useReadOnly();
+  const editable = editableProp && !readOnly;
   return (
     <View style={styles.field}>
       <Text style={styles.fieldLabel}>{label}</Text>
@@ -404,6 +423,7 @@ export function Toggle({ label, value, onChange, hint }: {
   onChange: (v: boolean) => void;
   hint?: string;
 }) {
+  const readOnly = useReadOnly();
   return (
     <View style={styles.toggle}>
       <View style={styles.flex1}>
@@ -413,6 +433,7 @@ export function Toggle({ label, value, onChange, hint }: {
       <Switch
         value={value}
         onValueChange={onChange}
+        disabled={readOnly}
         trackColor={{ true: Colors.primary, false: Colors.border }}
         thumbColor={Colors.white}
       />
