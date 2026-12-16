@@ -32,6 +32,7 @@ export type Settings = {
   ride_ai_estimates_enabled: boolean;
   ride_late_cancel_penalty: number; // FCFA added to the next ride after a late cancellation
   ride_late_cancel_minutes: number; // late = driver this many minutes away or less (or arrived)
+  ride_max_pickup_minutes: number; // immediate ride refused when the closest free vehicle is farther (minutes)
   public_web_url: string;
   partners_enabled: boolean;
   partner_share_pct_owner_drives: number;
@@ -79,6 +80,7 @@ const DEFAULTS: Settings = {
   ride_ai_estimates_enabled: true,
   ride_late_cancel_penalty: 500,
   ride_late_cancel_minutes: 5,
+  ride_max_pickup_minutes: 15,
   public_web_url: 'https://zoko.expo.app',
   partners_enabled: false,
   partner_share_pct_owner_drives: 0,

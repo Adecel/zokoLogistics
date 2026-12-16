@@ -3,6 +3,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { DriverPositionCard } from '../../components/driver-position';
 import { DriverBadge, DriverButton, DriverCard, DriverColors, DriverNotice, driverText } from '../../components/driver-ui';
 import { formatBusinessDateTime } from '../../constants/dates';
 import { formatPrice } from '../../constants/vehicles';
@@ -113,6 +114,7 @@ export default function DriverHomeScreen() {
           />
         }
       >
+        {tab === 'mine' && <DriverPositionCard />}
         {tab === 'open' && (
           <DriverNotice
             icon="hand-left-outline"

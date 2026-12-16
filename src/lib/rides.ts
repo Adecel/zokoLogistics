@@ -96,72 +96,33 @@ export function routeLabel(from: string | null | undefined, to: string | null | 
 }
 
 // =====================================================================
-// Immediate rides by GPS location (Bolt/inDriver style)
+// Automatic vehicle: the client does not choose. For each model priced on the
+// route, the server finds the closest free vehicle (driver GPS, or the landmark
+// the driver reported). The first available row is the proposal; the same rule
+// assigns the vehicle when the ride is ordered.
 // =====================================================================
 
-export type NearbyVehicle = {
-  id: string;
-  model_id: string;
-  brand: string;
-  model_name: string;
-  plate_number: string | null;
-  color: string | null;
-  seats: number;
-  photos: string[];
-  latitude: number;
-  longitude: number;
-  distance_km: number;
-  owner_id: string | null;
-  available_now: boolean;
+export type RideOffer = RideQuote & {
+  proximity_km: number | null; // estimated distance driver -> client (null: unknown)
+  eta_minutes: number | null;
+  driver_lat: number | null; // recent GPS position of the proposed vehicle
+  driver_lng: number | null;
+  driver_place: string | null; // landmark the driver reported
 };
 
-// Fetch nearby vehicles for a specific model
-export async function fetchNearbyVehicles(
-  clientLatitude: number,
-  clientLongitude: number,
-  modelId: string,
-  maxDistanceKm: number = 50
-): Promise<NearbyVehicle[]> {
-  if (!isSupabaseConfigured) throw new Error(NOT_CONFIGURED);
-  const { data, error } = await supabase.rpc('nearby_vehicles_for_ride', {
-    p_client_latitude: clientLatitude,
-    p_client_longitude: clientLongitude,
-    p_model_id: modelId,
-    p_max_distance_km: maxDistanceKm,
+export async function fetchRideOffer(
+  from: string,
+  to: string,
+  at: { latitude: number; longitude: number } | null,
+): Promise<RideOffer[]> {
+  const { data, error } = await supabase.rpc('ride_auto_offer', {
+    p_from: from,
+    p_to: to,
+    p_lat: at?.latitude ?? null,
+    p_lng: at?.longitude ?? null,
   });
-  if (error) throw new Error('Impossible de charger les véhicules proches. Vérifiez votre connexion.');
-  return (data as NearbyVehicle[]) || [];
-}
-
-// Fetch all nearby available vehicles (any model)
-export async function fetchNearbyAvailableVehicles(
-  clientLatitude: number,
-  clientLongitude: number,
-  maxDistanceKm: number = 50
-): Promise<NearbyVehicle[]> {
-  if (!isSupabaseConfigured) throw new Error(NOT_CONFIGURED);
-  const { data, error } = await supabase.rpc('nearby_available_vehicles', {
-    p_client_latitude: clientLatitude,
-    p_client_longitude: clientLongitude,
-    p_max_distance_km: maxDistanceKm,
-  });
-  if (error) throw new Error('Impossible de charger les véhicules proches. Vérifiez votre connexion.');
-  return (data as NearbyVehicle[]) || [];
-}
-
-// Update vehicle location (called by driver app)
-export async function updateVehicleLocation(
-  vehicleId: string,
-  latitude: number,
-  longitude: number
-): Promise<void> {
-  if (!isSupabaseConfigured) throw new Error(NOT_CONFIGURED);
-  const { error } = await supabase.rpc('update_vehicle_location', {
-    p_vehicle_id: vehicleId,
-    p_latitude: latitude,
-    p_longitude: longitude,
-  });
-  if (error) throw new Error('Impossible de mettre à jour la position. Vérifiez votre connexion.');
+  if (error) throw new Error('Impossible de calculer le prix. Vérifiez votre connexion.');
+  return data as RideOffer[];
 }
 
 // Late-cancellation penalties waiting for my next ride (added to its price as a charge)
