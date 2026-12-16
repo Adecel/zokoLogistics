@@ -12,7 +12,7 @@ import { ZokoButton } from '../../components/zoko-button';
 import { ZokoInput } from '../../components/zoko-input';
 import { PlacePicker } from '../../components/place-picker';
 import { ZonePicker } from '../../components/zone-picker';
-import { NearbyVehiclesList } from '../../components/nearby-vehicles-list';
+import { LiveMap } from '../../components/live-map';
 import { formatPrice } from '../../constants/vehicles';
 import { Colors, Fonts, Radius, Spacing } from '../../constants/zoko';
 import { useAuth } from '../../lib/auth';
@@ -22,15 +22,13 @@ import {
   fetchMyPendingPenalties,
   citiesOf,
   EMPTY_PLACE,
-  fetchRideQuote,
-  fetchNearbyVehicles,
+  fetchRideOffer,
   placeAddress,
   requestRideEstimate,
   useRidePlaces,
   useRideZones,
   type PlaceChoice,
-  type RideQuote,
-  type NearbyVehicle,
+  type RideOffer,
 } from '../../lib/rides';
 import { useClientLocation } from '../../lib/location';
 import { cashEnabled, isNightAt, useSettings, type Settings } from '../../lib/settings';
@@ -38,7 +36,9 @@ import { supabase } from '../../lib/supabase';
 
 type Field = 'from' | 'to' | 'pickup' | 'phone' | 'vehicle' | 'form';
 
-// Immediate ride: departure zone -> arrival zone, flat price per vehicle model
+// Immediate ride: departure zone -> arrival zone, flat price per vehicle model.
+// The client does not choose the vehicle: Zoko proposes (and assigns) the free
+// vehicle closest to them.
 export default function RideScreen() {
   const { settings, error: settingsError, reload: reloadSettings } = useSettings();
   const { zones, error: zonesError, reload: reloadZones } = useRideZones();
@@ -98,20 +98,21 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
   const [phoneInput, setPhoneInput] = useState<string | null>(null);
   const phone = phoneInput ?? profile?.phone ?? '';
   const [notes, setNotes] = useState('');
-  const [modelId, setModelId] = useState<string | null>(null);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [submitting, setSubmitting] = useState(false);
 
-  // Prices and free vehicles for the chosen route (fetched again when it changes)
-  const [quote, setQuote] = useState<{ key: string; items: RideQuote[] | null; error: string | null } | null>(null);
+  // Prices and the closest free vehicle for the chosen route (fetched again when it changes)
+  const [quote, setQuote] = useState<{ key: string; items: RideOffer[] | null; error: string | null } | null>(null);
   const [quoteVersion, setQuoteVersion] = useState(0);
   const routeKey = from && to ? `${from}|${to}|${quoteVersion}` : null;
 
   // Route without any price: the AI estimates its distance once, then the quote shows estimated prices
   const [estimating, setEstimating] = useState<string | null>(null);
 
-  // Localisation du client et véhicules proches
-  const { location: clientLocation, hasPermission } = useClientLocation();
+  // Where the client is: the closest vehicle is proposed (zone of departure if no GPS)
+  const { location: clientLocation } = useClientLocation();
+  const lat = clientLocation?.latitude ?? null;
+  const lng = clientLocation?.longitude ?? null;
   // Late-cancellation penalty from a previous ride: added to this one
   const [penalty, setPenalty] = useState<{ total: number; count: number }>({ total: 0, count: 0 });
   useEffect(() => {
@@ -121,20 +122,16 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
       active = false;
     };
   }, []);
-  const [nearbyVehicles, setNearbyVehicles] = useState<NearbyVehicle[]>([]);
-  const [nearbyLoading, setNearbyLoading] = useState(false);
-  const [nearbyError, setNearbyError] = useState<string | null>(null);
-  const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
-
   useEffect(() => {
     if (!from || !to || !routeKey) return;
     let active = true;
     (async () => {
       try {
-        let items = await fetchRideQuote(from, to);
+        const at = lat != null && lng != null ? { latitude: lat, longitude: lng } : null;
+        let items = await fetchRideOffer(from, to, at);
         if (items.length === 0 && settings.ride_ai_estimates_enabled !== false) {
           if (active) setEstimating(routeKey);
-          if (await requestRideEstimate(from, to)) items = await fetchRideQuote(from, to);
+          if (await requestRideEstimate(from, to)) items = await fetchRideOffer(from, to, at);
         }
         if (active) setQuote({ key: routeKey, items, error: null });
       } catch (e) {
@@ -146,51 +143,15 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
     return () => {
       active = false;
     };
-  }, [from, to, routeKey, settings.ride_ai_estimates_enabled]);
-
-  // Fetch nearby vehicles when model is selected and client location is available
-  useEffect(() => {
-    if (!modelId || !clientLocation) return;
-
-    let active = true;
-
-    (async () => {
-      if (active) {
-        setNearbyLoading(true);
-        setNearbyError(null);
-      }
-
-      try {
-        const nearby = await fetchNearbyVehicles(
-          clientLocation.latitude,
-          clientLocation.longitude,
-          modelId,
-          50
-        );
-        if (active) {
-          setNearbyVehicles(nearby);
-          if (nearby.length > 0) {
-            setSelectedVehicleId(nearby[0].id); // Auto-select closest vehicle
-          }
-          setNearbyLoading(false);
-        }
-      } catch (e) {
-        if (active) {
-          setNearbyError((e as Error).message);
-          setNearbyVehicles([]);
-          setNearbyLoading(false);
-        }
-      }
-    })();
-
-    return () => {
-      active = false;
-    };
-  }, [modelId, clientLocation]);
+  }, [from, to, routeKey, lat, lng, settings.ride_ai_estimates_enabled]);
 
   const current = quote && quote.key === routeKey ? quote : null;
   const options = current?.items ?? [];
-  const chosen = options.find((o) => o.model_id === modelId && o.available_count > 0);
+  // The proposal: rows come closest first, the first free one is the vehicle
+  const chosen = options.find((o) => o.available_count > 0);
+  const chosenModel = chosen ? vehicles?.find((x) => x.id === chosen.model_id) : undefined;
+  // Closest free vehicle known to be too far: no ride (rows come closest first)
+  const tooFar = !!chosen && chosen.eta_minutes != null && chosen.eta_minutes > settings.ride_max_pickup_minutes;
   const noDriver = options.length > 0 && options[0].drivers_free === 0;
   const estimated = options.length > 0 && options.every((o) => o.is_estimate);
 
@@ -200,9 +161,6 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
     setTo(null);
     setPickup(EMPTY_PLACE);
     setDropoff(EMPTY_PLACE);
-    setModelId(null);
-    setNearbyVehicles([]);
-    setSelectedVehicleId(null);
   }
 
   async function submit() {
@@ -215,9 +173,9 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
     const digits = phoneDigits(phone);
     if (!digits) next.phone = 'Numéro invalide (ex. 06 123 45 67)';
     // No price for this route: the card already says so, no second message
-    if (from && to && !chosen && options.length > 0) next.vehicle = 'Choisissez un véhicule disponible';
+    if (from && to && !chosen && options.length > 0) next.vehicle = 'Aucun véhicule libre pour le moment. Réessayez dans quelques minutes.';
     setErrors(next);
-    if (Object.keys(next).length > 0 || !from || !to || !chosen || !digits) return;
+    if (Object.keys(next).length > 0 || !from || !to || !chosen || tooFar || !digits) return;
 
     setSubmitting(true);
     // The server sets the start (now), the price, the duration and the reference
@@ -272,9 +230,6 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
           onChange={(id) => {
             if (id !== from) setPickup(EMPTY_PLACE);
             setFrom(id);
-            setModelId(null);
-            setNearbyVehicles([]);
-            setSelectedVehicleId(null);
           }}
           error={errors.from}
         />
@@ -286,9 +241,6 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
           onChange={(id) => {
             if (id !== to) setDropoff(EMPTY_PLACE);
             setTo(id);
-            setModelId(null);
-            setNearbyVehicles([]);
-            setSelectedVehicleId(null);
           }}
           error={errors.to}
         />
@@ -297,7 +249,7 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
       {from && to && (
         <View style={styles.card}>
           <View style={styles.rowBetween}>
-            <Text style={styles.cardTitle}>Véhicule</Text>
+            <Text style={styles.cardTitle}>Votre véhicule</Text>
             <Pressable onPress={() => setQuoteVersion((v) => v + 1)} hitSlop={8} accessibilityLabel="Actualiser">
               <Ionicons name="refresh" size={18} color={Colors.primary} />
             </Pressable>
@@ -320,75 +272,52 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
             </View>
           )}
           {noDriver && <Text style={styles.warning}>Tous nos chauffeurs sont occupés : l’attente peut être plus longue.</Text>}
-          {options.map((o) => {
-            const v = vehicles?.find((x) => x.id === o.model_id);
-            const free = o.available_count > 0;
-            const selected = o.model_id === modelId && free;
-            return (
-              <Pressable
-                key={o.model_id}
-                onPress={() => free && setModelId(o.model_id)}
-                disabled={!free}
-                style={[styles.option, selected && styles.optionSelected, !free && styles.optionOff]}
-                accessibilityState={{ selected, disabled: !free }}
-              >
-                <VehicleImage uri={v?.photos[0]} size={28} style={styles.optionImage} />
-                <View style={styles.flex1}>
-                  <Text style={styles.optionName}>{v ? `${v.brand} ${v.name}` : 'Véhicule'}</Text>
-                  <Text style={styles.muted}>
-                    {free ? `${v ? `${v.seats} places · ` : ''}environ ${o.ride_minutes} min` : 'Indisponible pour le moment'}
-                  </Text>
-                </View>
-                <View style={styles.priceCol}>
-                  <Text style={[styles.optionPrice, !free && styles.muted]}>
-                    {o.is_estimate ? '≈ ' : ''}
-                    {formatPrice(o.price, settings.currency_label)}
-                  </Text>
-                  {o.is_estimate && <Text style={styles.estimateTag}>estimé</Text>}
-                </View>
-              </Pressable>
-            );
-          })}
-          {errors.vehicle ? <Text style={styles.error}>{errors.vehicle}</Text> : null}
-        </View>
-      )}
-
-      {/* Nearby vehicles section when model is selected */}
-      {modelId && clientLocation && (
-        <View style={styles.card}>
-          <View style={styles.rowBetween}>
-            <Text style={styles.cardTitle}>Véhicules proches</Text>
-            <Pressable
-              onPress={() => {
-                setNearbyLoading(true);
-                setNearbyError(null);
-              }}
-              hitSlop={8}
-              accessibilityLabel="Actualiser les véhicules"
-            >
-              <Ionicons name="refresh" size={18} color={Colors.primary} />
-            </Pressable>
-          </View>
-          {!hasPermission && (
+          {current?.items && options.length > 0 && !chosen && (
+            <Text style={styles.warning}>Aucun véhicule libre pour le moment. Réessayez dans quelques minutes.</Text>
+          )}
+          {chosen && tooFar && (
+            <View style={styles.farBox}>
+              <Ionicons name="car-outline" size={22} color={Colors.warning} />
+              <View style={styles.flex1}>
+                <Text style={styles.farTitle}>Pas de véhicule disponible près de vous</Text>
+                <Text style={styles.muted}>
+                  Le véhicule libre le plus proche est à environ {chosen.eta_minutes} min de vous. Réessayez dans quelques minutes : nos
+                  chauffeurs se déplacent souvent.
+                </Text>
+              </View>
+            </View>
+          )}
+          {chosen && !tooFar && (
+            <View style={[styles.option, styles.optionSelected]}>
+              <VehicleImage uri={chosenModel?.photos[0]} size={28} style={styles.optionImage} />
+              <View style={styles.flex1}>
+                <Text style={styles.optionName}>{chosenModel ? `${chosenModel.brand} ${chosenModel.name}` : 'Véhicule'}</Text>
+                <Text style={styles.muted}>
+                  {chosenModel ? `${chosenModel.seats} places · ` : ''}
+                  {chosen.eta_minutes != null ? `chez vous dans ~${chosen.eta_minutes} min` : `environ ${chosen.ride_minutes} min`}
+                </Text>
+                {chosen.driver_place ? <Text style={styles.muted}>Chauffeur vers {chosen.driver_place}</Text> : null}
+              </View>
+              <View style={styles.priceCol}>
+                <Text style={styles.optionPrice}>
+                  {chosen.is_estimate ? '≈ ' : ''}
+                  {formatPrice(chosen.price, settings.currency_label)}
+                </Text>
+                {chosen.is_estimate && <Text style={styles.estimateTag}>estimé</Text>}
+              </View>
+            </View>
+          )}
+          {chosen && !tooFar && (
             <Text style={styles.muted}>
-              Permission de localisation requise pour voir les véhicules proches.
+              {chosen.proximity_km != null
+                ? 'Le véhicule libre le plus proche de vous. Zoko vous l’attribue automatiquement à la commande.'
+                : 'Zoko vous attribue automatiquement le prochain véhicule libre.'}
             </Text>
           )}
-          {hasPermission && (
-            <NearbyVehiclesList
-              vehicles={nearbyVehicles}
-              selectedVehicleId={selectedVehicleId ?? undefined}
-              onSelectVehicle={setSelectedVehicleId}
-              loading={nearbyLoading}
-              error={nearbyError ?? undefined}
-              onRetry={() => {
-                // Trigger a refetch by toggling modelId
-                const temp = modelId;
-                setModelId(null);
-                setTimeout(() => setModelId(temp), 100);
-              }}
-            />
+          {chosen && !tooFar && chosen.driver_lat != null && chosen.driver_lng != null && (
+            <LiveMap data={{ position: { lat: chosen.driver_lat, lng: chosen.driver_lng }, trail: [] }} style={styles.map} />
           )}
+          {errors.vehicle ? <Text style={styles.error}>{errors.vehicle}</Text> : null}
         </View>
       )}
 
@@ -437,12 +366,12 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
       <View style={styles.summary}>
         <Text style={styles.muted}>{cashEnabled(settings) ? 'À payer au chauffeur' : 'Prix de la course'}</Text>
         <Text style={styles.summaryPrice}>
-          {chosen ? `${chosen.is_estimate ? '≈ ' : ''}${formatPrice(chosen.price + penalty.total, settings.currency_label)}` : '—'}
+          {chosen && !tooFar ? `${chosen.is_estimate ? '≈ ' : ''}${formatPrice(chosen.price + penalty.total, settings.currency_label)}` : '—'}
         </Text>
       </View>
-      <ZokoButton title="Commander la course" onPress={submit} loading={submitting} />
+      <ZokoButton title="Commander la course" onPress={submit} loading={submitting} disabled={tooFar} />
       <Text style={styles.hint}>
-        Courses 24 h/24, 7 j/7. Zoko confirme et vous attribue un véhicule et un chauffeur ; vous recevez une notification.
+        Courses 24 h/24, 7 j/7. Zoko vous attribue le véhicule libre le plus proche et un chauffeur ; vous recevez une notification.
       </Text>
     </ScrollView>
   );
@@ -487,7 +416,9 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
   },
   optionSelected: { borderColor: Colors.primary, backgroundColor: '#E3F2FC' },
-  optionOff: { opacity: 0.5 },
+  map: { height: 200 },
+  farBox: { flexDirection: 'row', gap: Spacing.sm, padding: Spacing.md, borderRadius: Radius.md, backgroundColor: Colors.warningBg },
+  farTitle: { fontFamily: Fonts.semibold, fontSize: 14, color: Colors.text },
   optionImage: { width: 72, height: 52 },
   optionName: { fontFamily: Fonts.semibold, fontSize: 15, color: Colors.text },
   optionPrice: { fontFamily: Fonts.bold, fontSize: 15, color: Colors.primary },
