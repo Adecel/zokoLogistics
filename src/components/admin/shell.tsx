@@ -5,13 +5,14 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Colors, Fonts, Radius, Spacing } from '../../constants/zoko';
-import { can, ROLE_LABELS, type Permission } from '../../lib/admin/roles';
+import { can, isReadOnly, ROLE_LABELS, type Permission } from '../../lib/admin/roles';
 import { useAuth } from '../../lib/auth';
 import { ZokoLogo } from '../zoko-logo';
 import { usePresenceHeartbeat } from '../../lib/admin/presence';
 import { useTeamChatUnread } from '../../lib/admin/team-chat';
+import { useSupportUnread } from '../../lib/support-chat';
 import { NotificationsBell } from './notifications-panel';
-import { Avatar, Empty, useIsWide, type IconName } from './ui';
+import { Avatar, Button, Empty, ReadOnlyProvider, useIsWide, type IconName } from './ui';
 
 type NavItem = { href: string; label: string; icon: IconName; permission: Permission };
 type NavGroup = { title: string; items: NavItem[] };
@@ -26,6 +27,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: '/admin/payments', label: 'Paiements', icon: 'wallet-outline', permission: 'payments' },
       { href: '/admin/rides', label: 'Courses', icon: 'navigate-outline', permission: 'rides' },
       { href: '/admin/messages', label: 'Équipe & messages', icon: 'chatbubbles-outline', permission: 'team_chat' },
+      { href: '/admin/support', label: 'Service client', icon: 'headset-outline', permission: 'support' },
     ],
   },
   {
@@ -112,6 +114,9 @@ function SidebarContent({ pathname, onNavigate, onClose }: { pathname: string; o
   );
   // Unread internal messages: badge on « Équipe & messages »
   const { unread: chatUnread } = useTeamChatUnread(can(profile?.role, 'team_chat'));
+  // Unread client / driver messages: badge on « Service client » (agents, admins)
+  const { messages: supportUnread } = useSupportUnread(can(profile?.role, 'support'));
+  const badges: Record<string, number> = { '/admin/messages': chatUnread, '/admin/support': supportUnread };
 
   return (
     <LinearGradient colors={[Colors.navy, '#103B6B']} style={styles.fill}>
@@ -158,9 +163,9 @@ function SidebarContent({ pathname, onNavigate, onClose }: { pathname: string; o
                     <Text style={[styles.navText, active && styles.navTextActive]} numberOfLines={1}>
                       {item.label}
                     </Text>
-                    {item.href === '/admin/messages' && chatUnread > 0 && (
+                    {(badges[item.href] ?? 0) > 0 && (
                       <View style={styles.navBadge}>
-                        <Text style={styles.navBadgeText}>{chatUnread > 99 ? '99+' : chatUnread}</Text>
+                        <Text style={styles.navBadgeText}>{badges[item.href] > 99 ? '99+' : badges[item.href]}</Text>
                       </View>
                     )}
                   </Pressable>
@@ -188,9 +193,14 @@ function SidebarContent({ pathname, onNavigate, onClose }: { pathname: string; o
   );
 }
 
-// Shown instead of a page when the role does not allow it
+// Pages where a read-only role (agent) still writes: the internal chat and customer service
+const WRITABLE_FOR_READ_ONLY: Permission[] = ['team_chat', 'support'];
+
+// Shown instead of a page when the role does not allow it.
+// Agent: the page is shown read-only, with a shortcut to ask the manager.
 export function RequirePermission({ permission, children }: { permission: Permission; children: ReactNode }) {
   const { profile } = useAuth();
+  const readOnly = isReadOnly(profile?.role) && !WRITABLE_FOR_READ_ONLY.includes(permission);
   if (!can(profile?.role, permission)) {
     return (
       <View style={[styles.page, { justifyContent: 'center' }]}>
@@ -198,7 +208,17 @@ export function RequirePermission({ permission, children }: { permission: Permis
       </View>
     );
   }
-  return <>{children}</>;
+  if (!readOnly) return <>{children}</>;
+  return (
+    <ReadOnlyProvider value>
+      <View style={styles.readOnlyBar}>
+        <Ionicons name="eye-outline" size={18} color={Colors.navy} />
+        <Text style={styles.readOnlyText}>Lecture seule. Pour toute modification, demandez au gérant.</Text>
+        <Button title="Écrire au gérant" small variant="outline" icon="chatbubbles-outline" safe onPress={() => router.navigate('/admin/messages' as Href)} />
+      </View>
+      <View style={styles.page}>{children}</View>
+    </ReadOnlyProvider>
+  );
 }
 
 const styles = StyleSheet.create({
@@ -278,6 +298,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+
+  readOnlyBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    backgroundColor: '#FFF7E0',
+    borderBottomWidth: 1,
+    borderBottomColor: '#F5DFA0',
+  },
+  readOnlyText: { flex: 1, minWidth: 180, fontFamily: Fonts.medium, fontSize: 13, color: Colors.navy },
 
   topbar: {
     flexDirection: 'row',

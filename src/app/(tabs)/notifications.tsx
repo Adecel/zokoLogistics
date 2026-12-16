@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { LoadError, Loading } from '../../components/load-state';
 import { businessToday, formatBusinessDateTime, offsetMinutes } from '../../constants/dates';
 import { Colors, Fonts, Radius, Spacing } from '../../constants/zoko';
-import { useNotifications, type AppNotification, type NotificationType } from '../../lib/notifications';
+import { chatData, useNotifications, type AppNotification, type NotificationType } from '../../lib/notifications';
 import { useSettings } from '../../lib/settings';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -26,6 +26,8 @@ const LOOK: Record<NotificationType, { icon: IconName; color: string; bg: string
   other: { icon: 'notifications', color: Colors.navy, bg: '#E6EBF2' },
 };
 
+const CHAT_LOOK = { icon: 'chatbubbles' as IconName, color: Colors.primary, bg: '#E3F2FC' };
+
 export default function NotificationsScreen() {
   const { items, unread, error, reload, markRead, markAllRead } = useNotifications();
   const { settings } = useSettings();
@@ -40,7 +42,9 @@ export default function NotificationsScreen() {
 
   function open(n: AppNotification) {
     markRead(n.id);
-    if (n.reservation_id) router.push({ pathname: '/reservation/[id]', params: { id: n.reservation_id } });
+    // Answer from Zoko's customer service: open the conversation
+    if (chatData(n)?.kind === 'support_chat') router.push('/account/chat');
+    else if (n.reservation_id) router.push({ pathname: '/reservation/[id]', params: { id: n.reservation_id } });
   }
 
   return (
@@ -72,7 +76,7 @@ export default function NotificationsScreen() {
             </View>
           }
           renderItem={({ item }) => {
-            const look = LOOK[item.type] ?? LOOK.other;
+            const look = chatData(item) ? CHAT_LOOK : (LOOK[item.type] ?? LOOK.other);
             const isUnread = !item.read_at;
             return (
               <Pressable

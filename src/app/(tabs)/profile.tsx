@@ -14,6 +14,7 @@ const MENU: { icon: IconName; label: string; href: Href }[] = [
   { icon: 'calendar-outline', label: 'Mes réservations', href: '/reservations' },
   { icon: 'notifications-outline', label: 'Notifications', href: '/notifications' },
   { icon: 'lock-closed-outline', label: 'Mot de passe', href: '/account/password' },
+  { icon: 'chatbubbles-outline', label: 'Discuter avec Zoko', href: '/account/chat' },
   { icon: 'help-circle-outline', label: 'Aide et support', href: '/account/support' },
 ];
 

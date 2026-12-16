@@ -30,6 +30,8 @@ export type Settings = {
   night_notice: string;
   ride_pickup_minutes: number;
   ride_ai_estimates_enabled: boolean;
+  ride_late_cancel_penalty: number; // FCFA added to the next ride after a late cancellation
+  ride_late_cancel_minutes: number; // late = driver this many minutes away or less (or arrived)
   public_web_url: string;
   partners_enabled: boolean;
   partner_share_pct_owner_drives: number;
@@ -75,6 +77,8 @@ const DEFAULTS: Settings = {
     'Il est tard : moins de chauffeurs sont disponibles à cette heure. La confirmation peut prendre un peu plus de temps, nous cherchons le prochain chauffeur disponible et vous prévenons dès qu’il est attribué.',
   ride_pickup_minutes: 20,
   ride_ai_estimates_enabled: true,
+  ride_late_cancel_penalty: 500,
+  ride_late_cancel_minutes: 5,
   public_web_url: 'https://zoko.expo.app',
   partners_enabled: false,
   partner_share_pct_owner_drives: 0,

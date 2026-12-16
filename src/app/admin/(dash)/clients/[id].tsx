@@ -95,7 +95,7 @@ function ClientDetail() {
       subtitle={`${ROLE_LABELS[c.role]} · inscrit le ${formatDate(c.created_at)}`}
       onRefresh={reload}
       refreshing={false}
-      actions={<Button title="Retour" variant="ghost" icon="arrow-back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/admin/clients'))} />}
+      actions={<Button safe title="Retour" variant="ghost" icon="arrow-back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/admin/clients'))} />}
     >
       {seeReservations && (
       <Grid min={200}>
@@ -228,8 +228,8 @@ function ClientForm({ client: c, onSaved }: { client: Client; onSaved: () => voi
       )}
       {c.phone ? (
         <View style={ui.wrap}>
-          <Button title="Appeler" small variant="outline" icon="call-outline" onPress={() => Linking.openURL(`tel:${c.phone!.replace(/\s/g, '')}`)} />
-          <Button title="WhatsApp" small variant="outline" icon="logo-whatsapp" onPress={() => Linking.openURL(`https://wa.me/${c.phone!.replace(/\D/g, '')}`)} />
+          <Button safe title="Appeler" small variant="outline" icon="call-outline" onPress={() => Linking.openURL(`tel:${c.phone!.replace(/\s/g, '')}`)} />
+          <Button safe title="WhatsApp" small variant="outline" icon="logo-whatsapp" onPress={() => Linking.openURL(`https://wa.me/${c.phone!.replace(/\D/g, '')}`)} />
         </View>
       ) : null}
       {manage && (

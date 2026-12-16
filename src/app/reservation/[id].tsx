@@ -16,6 +16,7 @@ import { sinceLabel, trackingUrl, useTracking } from '../../lib/tracking';
 import { cashEnabled, isNightAt, useSettings, type Settings } from '../../lib/settings';
 import { NightNotice } from '../../components/night-notice';
 import { supabase } from '../../lib/supabase';
+import { fetchCancelPenaltyPreview } from '../../lib/rides';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -200,7 +201,7 @@ function headline(
           icon: 'cash-outline',
           kind: 'waiting',
           title: 'Réservation enregistrée !',
-          text: `Vous paierez en espèces ${r.with_driver ? 'au chauffeur' : 'à notre agent'} au moment de la prise en charge. Un agent va confirmer votre réservation ; vous recevrez une notification.`,
+          text: `Vous paierez en espèces ${r.with_driver ? 'au chauffeur' : 'à notre agent'} au moment de la prise en charge. Zoko va confirmer votre réservation ; vous recevrez une notification.`,
         };
       }
       if (paymentPending) {
@@ -208,7 +209,7 @@ function headline(
           icon: 'hourglass-outline',
           kind: 'waiting',
           title: 'Réservation enregistrée !',
-          text: 'Votre paiement est en cours de vérification. Un agent va confirmer votre réservation ; vous recevrez une notification.',
+          text: 'Votre paiement est en cours de vérification. Zoko va confirmer votre réservation ; vous recevrez une notification.',
         };
       }
       if (r.balance > 0) {
@@ -216,14 +217,14 @@ function headline(
           icon: 'wallet-outline',
           kind: 'waiting',
           title: 'En attente de paiement',
-          text: 'Payez votre réservation pour qu’un agent puisse la confirmer.',
+          text: 'Payez votre réservation pour que Zoko puisse la confirmer.',
         };
       }
       return {
         icon: 'hourglass-outline',
         kind: 'waiting',
         title: 'Réservation enregistrée !',
-        text: 'Un agent va vérifier et confirmer votre réservation ; vous recevrez une notification.',
+        text: 'Zoko va vérifier et confirmer votre réservation ; vous recevrez une notification.',
       };
   }
 }
@@ -261,7 +262,7 @@ function rideHeadline(r: Reservation): { icon: IconName; kind: HeadlineKind; tit
         icon: 'hourglass-outline',
         kind: 'waiting',
         title: 'Course demandée !',
-        text: 'Un agent vous attribue un véhicule et un chauffeur. Vous recevez une notification dès que c’est fait.',
+        text: 'Zoko vous attribue un véhicule et un chauffeur. Vous recevez une notification dès que c’est fait.',
       };
   }
 }
@@ -331,7 +332,7 @@ function StatusView({
       done: !!verifiedPayment,
       at: verifiedPayment?.verified_at,
     },
-    { label: 'Confirmée par un agent', done: !!r.confirmed_at, at: r.confirmed_at },
+    { label: 'Confirmée par Zoko', done: !!r.confirmed_at, at: r.confirmed_at },
     { label: 'Location en cours', done: !!r.actual_start_at, at: r.actual_start_at },
     { label: 'Terminée', done: r.status === 'completed', at: r.actual_end_at },
       ];
@@ -342,8 +343,17 @@ function StatusView({
   const [cancelError, setCancelError] = useState<string | null>(null);
   const daysLeft = daysUntilStart(r.start_at, settings.utc_offset);
   const fullRefund = daysLeft >= settings.free_cancel_until_days_before;
+  // Ride: cancelling when the driver is a few minutes away (or arrived) costs a penalty on the next ride
+  const [penalty, setPenalty] = useState<{ late: boolean; eta_minutes: number | null; amount: number } | null>(null);
+  async function askCancel() {
+    setPenalty(null);
+    setConfirmCancel(true);
+    if (ride) setPenalty(await fetchCancelPenaltyPreview(r.id));
+  }
   const refundText = ride
-    ? 'L’annulation d’une course est gratuite.'
+    ? penalty?.late
+      ? `Votre chauffeur ${penalty.eta_minutes ? `est à environ ${penalty.eta_minutes} min` : 'est arrivé'} : si vous annulez maintenant, ${formatPrice(penalty.amount, settings.currency_label)} seront ajoutés à votre prochaine course.`
+      : `L’annulation est gratuite tant que votre chauffeur est à plus de ${settings.ride_late_cancel_minutes} min. Ensuite, ${formatPrice(settings.ride_late_cancel_penalty, settings.currency_label)} sont ajoutés à votre prochaine course.`
     : r.amount_paid > 0
       ? fullRefund
         ? 'Vous serez remboursé intégralement.'
@@ -492,7 +502,7 @@ function StatusView({
           <MoneyRow label={r.price_is_estimate ? 'Montant estimé' : 'Montant total'} value={formatPrice(r.amount_due, currency)} />
           {r.price_is_estimate && !stopped ? (
             <Text style={styles.muted}>
-              Prix estimé{r.estimate_distance_km ? ` pour environ ${Number(r.estimate_distance_km).toLocaleString('fr-FR')} km` : ''}. Un agent le confirme
+              Prix estimé{r.estimate_distance_km ? ` pour environ ${Number(r.estimate_distance_km).toLocaleString('fr-FR')} km` : ''}. Zoko le confirme
               avant le départ ; vous verrez ici le prix définitif.
             </Text>
           ) : null}
@@ -538,7 +548,7 @@ function StatusView({
                 onPress={() => router.push({ pathname: '/booking/[id]', params: { id: r.model_id, edit: r.id } })}
               />
             )}
-            <Pressable onPress={() => setConfirmCancel(true)} style={styles.cancelLink} hitSlop={8}>
+            <Pressable onPress={askCancel} style={styles.cancelLink} hitSlop={8}>
               <Text style={styles.cancelLinkText}>{ride ? 'Annuler la course' : 'Annuler la réservation'}</Text>
             </Pressable>
           </>

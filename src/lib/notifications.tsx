@@ -24,8 +24,31 @@ export type AppNotification = {
   reservation_id: string | null;
   read_at: string | null;
   created_at: string;
-  data: DriverHelpData | null; // details for the app (e.g. driver waiting for confirmation)
+  data: DriverHelpData | ChatNotificationData | null; // details for the app (e.g. driver waiting for confirmation)
 };
+
+// notifications.data for a new chat message (one unread notification per conversation)
+//  - support_chat: client / driver ↔ Zoko customer service (conversation_id)
+//  - team_chat: team's internal chat (channel = 'general' or the other member's id)
+export type ChatNotificationData = {
+  kind: 'support_chat' | 'team_chat';
+  key: string;
+  count: number;
+  conversation_id?: string;
+  channel?: string;
+};
+
+export function chatData(n: AppNotification): ChatNotificationData | null {
+  return n.data?.kind === 'support_chat' || n.data?.kind === 'team_chat' ? n.data : null;
+}
+
+// Unread chat messages from Zoko (client / driver side), from the notifications
+export function unreadSupportMessages(items: AppNotification[] | null) {
+  return (items ?? []).reduce((sum, n) => {
+    const d = chatData(n);
+    return !n.read_at && d?.kind === 'support_chat' ? sum + (d.count || 1) : sum;
+  }, 0);
+}
 
 // notifications.data when kind = 'driver_help': a driver waits for Zoko's confirmation
 export type DriverHelpData = {
