@@ -310,6 +310,12 @@ function ReservationDetail() {
           {!ride && r.status === 'pending' && r.balance > 0 && (
             <Notice tone="warning" text={`Paiement non soldé : reste ${formatMoney(r.balance)}. Vérifiez les paiements avant de confirmer.`} />
           )}
+          {r.status === 'confirmed' && r.with_driver && (
+            <Notice
+              tone="info"
+              text={`Seul le chauffeur démarre ${ride ? 'la course' : 'la location'}, depuis l’Espace chauffeur, une fois devant le client.`}
+            />
+          )}
           <View style={ui.wrap}>
             {r.status === 'pending' && (
               <>
@@ -319,18 +325,21 @@ function ReservationDetail() {
             )}
             {r.status === 'confirmed' && (
               <>
-                <Button
-                  title={ride ? 'Démarrer la course' : 'Démarrer la location'}
-                  icon="play-outline"
-                  variant="success"
-                  onPress={() =>
-                    setStatus('in_progress', {
-                      title: ride ? 'Démarrer la course' : 'Démarrer la location',
-                      message: ride ? 'Le chauffeur a pris le client.' : 'Le client a pris le véhicule.',
-                    })
-                  }
-                  loading={busy}
-                />
+                {/* With a driver, only the driver starts, from the driver space (the database refuses otherwise) */}
+                {!r.with_driver && (
+                  <Button
+                    title="Démarrer la location"
+                    icon="play-outline"
+                    variant="success"
+                    onPress={() =>
+                      setStatus('in_progress', {
+                        title: 'Démarrer la location',
+                        message: 'Le client a pris le véhicule.',
+                      })
+                    }
+                    loading={busy}
+                  />
+                )}
                 <Button title="Changer véhicule / chauffeur" icon="swap-horizontal-outline" variant="outline" onPress={() => setAssignOpen(true)} />
                 <Button title="Client absent" icon="alert-circle-outline" variant="outline" onPress={() => setStatus('no_show', { title: 'Client absent', message: 'Le client ne s’est pas présenté.', danger: true })} />
               </>

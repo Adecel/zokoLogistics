@@ -163,3 +163,16 @@ export async function updateVehicleLocation(
   });
   if (error) throw new Error('Impossible de mettre à jour la position. Vérifiez votre connexion.');
 }
+
+// Late-cancellation penalties waiting for my next ride (added to its price as a charge)
+export async function fetchMyPendingPenalties(): Promise<{ total: number; count: number }> {
+  const { data, error } = await supabase.rpc('my_pending_penalties');
+  if (error) return { total: 0, count: 0 };
+  return (data as { total: number; count: number }[])[0] ?? { total: 0, count: 0 };
+}
+
+// Would cancelling this ride now cost a penalty? (driver close by or arrived)
+export async function fetchCancelPenaltyPreview(reservationId: string): Promise<{ late: boolean; eta_minutes: number | null; amount: number }> {
+  const { data } = await supabase.rpc('ride_cancel_penalty_preview', { p_reservation_id: reservationId });
+  return (data as { late: boolean; eta_minutes: number | null; amount: number }[] | null)?.[0] ?? { late: false, eta_minutes: null, amount: 0 };
+}

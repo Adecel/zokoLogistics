@@ -16,6 +16,7 @@ import { sinceLabel, trackingUrl, useTracking } from '../../lib/tracking';
 import { cashEnabled, isNightAt, useSettings, type Settings } from '../../lib/settings';
 import { NightNotice } from '../../components/night-notice';
 import { supabase } from '../../lib/supabase';
+import { fetchCancelPenaltyPreview } from '../../lib/rides';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -342,8 +343,17 @@ function StatusView({
   const [cancelError, setCancelError] = useState<string | null>(null);
   const daysLeft = daysUntilStart(r.start_at, settings.utc_offset);
   const fullRefund = daysLeft >= settings.free_cancel_until_days_before;
+  // Ride: cancelling when the driver is a few minutes away (or arrived) costs a penalty on the next ride
+  const [penalty, setPenalty] = useState<{ late: boolean; eta_minutes: number | null; amount: number } | null>(null);
+  async function askCancel() {
+    setPenalty(null);
+    setConfirmCancel(true);
+    if (ride) setPenalty(await fetchCancelPenaltyPreview(r.id));
+  }
   const refundText = ride
-    ? 'L’annulation d’une course est gratuite.'
+    ? penalty?.late
+      ? `Votre chauffeur ${penalty.eta_minutes ? `est à environ ${penalty.eta_minutes} min` : 'est arrivé'} : si vous annulez maintenant, ${formatPrice(penalty.amount, settings.currency_label)} seront ajoutés à votre prochaine course.`
+      : `L’annulation est gratuite tant que votre chauffeur est à plus de ${settings.ride_late_cancel_minutes} min. Ensuite, ${formatPrice(settings.ride_late_cancel_penalty, settings.currency_label)} sont ajoutés à votre prochaine course.`
     : r.amount_paid > 0
       ? fullRefund
         ? 'Vous serez remboursé intégralement.'
@@ -538,7 +548,7 @@ function StatusView({
                 onPress={() => router.push({ pathname: '/booking/[id]', params: { id: r.model_id, edit: r.id } })}
               />
             )}
-            <Pressable onPress={() => setConfirmCancel(true)} style={styles.cancelLink} hitSlop={8}>
+            <Pressable onPress={askCancel} style={styles.cancelLink} hitSlop={8}>
               <Text style={styles.cancelLinkText}>{ride ? 'Annuler la course' : 'Annuler la réservation'}</Text>
             </Pressable>
           </>

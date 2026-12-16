@@ -19,6 +19,7 @@ import { useAuth } from '../../lib/auth';
 import { useCatalog } from '../../lib/catalog';
 import { formatPhone, phoneDigits } from '../../lib/phone';
 import {
+  fetchMyPendingPenalties,
   citiesOf,
   EMPTY_PLACE,
   fetchRideQuote,
@@ -111,6 +112,15 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
 
   // Localisation du client et véhicules proches
   const { location: clientLocation, hasPermission } = useClientLocation();
+  // Late-cancellation penalty from a previous ride: added to this one
+  const [penalty, setPenalty] = useState<{ total: number; count: number }>({ total: 0, count: 0 });
+  useEffect(() => {
+    let active = true;
+    fetchMyPendingPenalties().then((p) => active && setPenalty(p));
+    return () => {
+      active = false;
+    };
+  }, []);
   const [nearbyVehicles, setNearbyVehicles] = useState<NearbyVehicle[]>([]);
   const [nearbyLoading, setNearbyLoading] = useState(false);
   const [nearbyError, setNearbyError] = useState<string | null>(null);
@@ -225,6 +235,9 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
         start_at: new Date().toISOString(),
         duration_hours: 1,
         base_price: chosen.price,
+        // Where the client is: tells when the driver is a few minutes away (late cancellation)
+        pickup_lat: clientLocation?.latitude ?? null,
+        pickup_lng: clientLocation?.longitude ?? null,
       })
       .select('id')
       .single();
@@ -412,10 +425,19 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
 
       {errors.form ? <Text style={styles.formError}>{errors.form}</Text> : null}
 
+      {penalty.total > 0 && (
+        <View style={styles.penalty}>
+          <Ionicons name="alert-circle-outline" size={18} color={Colors.warning} />
+          <Text style={styles.penaltyText}>
+            Pénalité d’annulation tardive : {formatPrice(penalty.total, settings.currency_label)} s’ajoutent à cette course (vous avez annulé
+            alors que votre chauffeur arrivait).
+          </Text>
+        </View>
+      )}
       <View style={styles.summary}>
         <Text style={styles.muted}>{cashEnabled(settings) ? 'À payer au chauffeur' : 'Prix de la course'}</Text>
         <Text style={styles.summaryPrice}>
-          {chosen ? `${chosen.is_estimate ? '≈ ' : ''}${formatPrice(chosen.price, settings.currency_label)}` : '—'}
+          {chosen ? `${chosen.is_estimate ? '≈ ' : ''}${formatPrice(chosen.price + penalty.total, settings.currency_label)}` : '—'}
         </Text>
       </View>
       <ZokoButton title="Commander la course" onPress={submit} loading={submitting} />
@@ -436,6 +458,8 @@ const styles = StyleSheet.create({
   warning: { fontFamily: Fonts.medium, fontSize: 13, color: Colors.warning },
   error: { fontFamily: Fonts.regular, fontSize: 12, color: Colors.danger },
   hint: { fontFamily: Fonts.regular, fontSize: 12, lineHeight: 18, color: Colors.textMuted, textAlign: 'center' },
+  penalty: { flexDirection: 'row', gap: Spacing.sm, padding: Spacing.md, borderRadius: Radius.md, backgroundColor: Colors.warningBg },
+  penaltyText: { flex: 1, fontFamily: Fonts.medium, fontSize: 13, lineHeight: 19, color: Colors.text },
 
   closed: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: Spacing.sm, padding: Spacing.xl },
   closedText: { fontFamily: Fonts.regular, fontSize: 14, color: Colors.textMuted, textAlign: 'center' },
