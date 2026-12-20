@@ -1,9 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Fonts, Radius, Spacing } from '../constants/zoko';
 import { reportPosition, useDriverPosition, type DriverPosition, type GpsState } from '../lib/driver-position';
+import { useRideOffers } from '../lib/ride-offers';
 import { useRidePlaces, useRideZones } from '../lib/rides';
 import { DriverButton, DriverCard, DriverColors, DriverNotice, driverText } from './driver-ui';
 
@@ -15,11 +16,45 @@ function ago(iso: string | null) {
 
 // Driver home: last reported position, GPS state, button to report now
 export function DriverPositionCard() {
-  const { position, gps, openPrompt } = useDriverPosition();
+  const { position, gps, openPrompt, toggleOnline } = useDriverPosition();
+  const [switching, setSwitching] = useState(false);
+  const [switchError, setSwitchError] = useState<string | null>(null);
   if (!position) return null;
   const landmark = position.place_name ?? position.zone_name;
+  const online = position.accepting_rides;
+
+  async function flip(next: boolean) {
+    setSwitching(true);
+    setSwitchError(null);
+    try {
+      await toggleOnline(next);
+    } catch (e) {
+      setSwitchError((e as Error).message);
+    } finally {
+      setSwitching(false);
+    }
+  }
+
   return (
-    <DriverCard>
+    <DriverCard highlight={online}>
+      <View style={styles.row}>
+        <View style={[styles.dot, { backgroundColor: online ? DriverColors.accent : DriverColors.muted }]} />
+        <View style={styles.flex1}>
+          <Text style={driverText.title}>{online ? 'En ligne' : 'Hors ligne'}</Text>
+          <Text style={driverText.small}>
+            {online ? 'Vous recevez les courses des clients proches tant que l’application est ouverte.' : 'Vous ne recevez pas de courses immédiates.'}
+          </Text>
+        </View>
+        <Switch
+          value={online}
+          onValueChange={flip}
+          disabled={switching}
+          trackColor={{ true: DriverColors.accent, false: DriverColors.cardBorder }}
+          thumbColor={DriverColors.text}
+          accessibilityLabel="En ligne"
+        />
+      </View>
+      {switchError ? <Text style={driverText.error}>{switchError}</Text> : null}
       <View style={styles.row}>
         <Ionicons name="navigate-circle-outline" size={20} color={DriverColors.accent} />
         <Text style={[driverText.title, styles.flex1]}>Ma position</Text>
@@ -37,7 +72,7 @@ export function DriverPositionCard() {
           text="Activez la localisation de votre téléphone pour Zoko : sans elle, vous ne recevez pas les courses des clients proches."
         />
       )}
-      {position.reports_enabled && <DriverButton title="Signaler ma position" icon="location-outline" variant="outline" onPress={openPrompt} />}
+      {position.reports_enabled && online && <DriverButton title="Signaler ma position" icon="location-outline" variant="outline" onPress={openPrompt} />}
     </DriverCard>
   );
 }
@@ -51,6 +86,7 @@ function gpsLine(gps: GpsState, p: DriverPosition) {
 // Every N minutes (manager's setting): « Où êtes-vous ? » zone, then landmark
 export function DriverPositionPrompt() {
   const { position, promptOpen, closePrompt } = useDriverPosition();
+  const { offer } = useRideOffers();
   const { zones } = useRideZones();
   const { places } = useRidePlaces();
   const [zoneId, setZoneId] = useState<string | null>(null);
@@ -90,7 +126,7 @@ export function DriverPositionPrompt() {
   }
 
   return (
-    <Modal visible={promptOpen} animationType="slide" onRequestClose={() => closePrompt(false)}>
+    <Modal visible={promptOpen && !offer} animationType="slide" onRequestClose={() => closePrompt(false)}>
       <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
         <View style={styles.inner}>
           <View style={styles.row}>
@@ -170,6 +206,7 @@ const styles = StyleSheet.create({
   inner: { width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: Spacing.lg, gap: Spacing.sm, paddingTop: Spacing.sm },
   flex1: { flex: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  dot: { width: 12, height: 12, borderRadius: 6 },
   title: { fontFamily: Fonts.bold, fontSize: 20, color: DriverColors.text },
   search: {
     height: 46,
