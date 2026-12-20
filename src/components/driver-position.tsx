@@ -1,10 +1,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Fonts, Radius, Spacing } from '../constants/zoko';
 import { reportPosition, useDriverPosition, type DriverPosition, type GpsState } from '../lib/driver-position';
 import { useRideOffers } from '../lib/ride-offers';
+import { supabase } from '../lib/supabase';
 import { useRidePlaces, useRideZones } from '../lib/rides';
 import { DriverButton, DriverCard, DriverColors, DriverNotice, driverText } from './driver-ui';
 
@@ -229,3 +230,40 @@ const styles = StyleSheet.create({
     backgroundColor: DriverColors.card,
   },
 });
+
+// 1 chauffeur = 1 véhicule: the vehicle the manager assigned, or a warning
+type MyVehicle = { vehicle_id: string | null; label: string | null; plate_number: string | null; status: string | null; is_partner_driver: boolean };
+
+export function MyVehicleCard() {
+  const [vehicle, setVehicle] = useState<MyVehicle | null | undefined>(undefined);
+  useEffect(() => {
+    let active = true;
+    supabase
+      .rpc('my_vehicle')
+      .then(({ data }) => active && setVehicle(((data as MyVehicle[] | null) ?? [])[0] ?? null));
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Partner access: drives the partner's own vehicles
+  if (!vehicle || vehicle.is_partner_driver) return null;
+  if (!vehicle.vehicle_id) {
+    return (
+      <DriverNotice
+        icon="car-outline"
+        tone="warning"
+        title="Aucun véhicule attribué"
+        text="Vous ne recevez pas de courses tant que votre gérant ne vous a pas attribué un véhicule. Contactez-le."
+      />
+    );
+  }
+  return (
+    <DriverNotice
+      icon="car-sport-outline"
+      tone={vehicle.status === 'available' ? 'accent' : 'warning'}
+      title={`Mon véhicule : ${vehicle.label ?? ''} · ${vehicle.plate_number ?? ''}`}
+      text={vehicle.status === 'available' ? 'Les courses vous sont proposées avec ce véhicule.' : 'Ce véhicule est indisponible (entretien ou hors service) : vous ne recevez pas de courses.'}
+    />
+  );
+}

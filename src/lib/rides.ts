@@ -126,6 +126,38 @@ export async function fetchRideOffer(
   return data as RideOffer[];
 }
 
+// Available drivers near the client for the proposed vehicle, closest first
+// (the order the ride will be offered in). First name, car and position only.
+export type NearbyDriver = {
+  position_rank: number;
+  driver_first_name: string;
+  avatar_url: string | null;
+  vehicle_label: string;
+  vehicle_color: string | null;
+  proximity_km: number | null;
+  eta_minutes: number | null;
+  driver_lat: number | null;
+  driver_lng: number | null;
+  driver_place: string | null;
+};
+
+export async function fetchNearbyDrivers(
+  modelId: string,
+  from: string,
+  at: { latitude: number; longitude: number } | null,
+  minutes: number,
+): Promise<NearbyDriver[]> {
+  const { data, error } = await supabase.rpc('ride_nearby_drivers', {
+    p_model_id: modelId,
+    p_from: from,
+    p_lat: at?.latitude ?? null,
+    p_lng: at?.longitude ?? null,
+    p_minutes: minutes,
+  });
+  if (error) return [];
+  return data as NearbyDriver[];
+}
+
 // Uber-style search after ordering: the ride is offered to one driver at a
 // time (closest first); the client is told when one accepts.
 export type RideSearch = {

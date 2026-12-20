@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { RequirePermission } from '../../../../components/admin/shell';
@@ -59,7 +59,15 @@ type Vehicle = {
   notes: string | null;
   city: string;
   owner_id: string | null;
+  drive_mode: 'owner' | 'zoko' | 'either';
+  driver_id: string | null; // 1 chauffeur = 1 véhicule (fiche du chauffeur)
+  driver_name: string | null;
 };
+
+// Driver link: array, or one object when the API sees the 1:1 link
+type DriverLink = { driver_id: string; d: { profile: { full_name: string } | null } | null };
+type VehicleRow = Omit<Vehicle, 'driver_id' | 'driver_name'> & { driver: DriverLink[] | DriverLink | null };
+const linkOf = (x: VehicleRow['driver']) => (Array.isArray(x) ? x[0] : x) ?? null;
 
 export default function VehicleScreen() {
   return (
@@ -70,7 +78,7 @@ export default function VehicleScreen() {
 }
 
 function VehicleEditor() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, vehicle: focusVehicle } = useLocalSearchParams<{ id: string; vehicle?: string }>();
   const isNew = id === 'new';
 
   const { data, error, loading, reload } = useLoad(async () => {
@@ -79,16 +87,27 @@ function VehicleEditor() {
       supabase.from('vehicle_models').select('id, brand, name, seats, transmission, fuel_type, features, description, is_active').eq('id', id).maybeSingle().then(unwrap),
       supabase.from('vehicle_photos').select('id, url, position').eq('model_id', id).order('position').then(unwrap),
       supabase.from('rates').select('id, duration_hours, price, valid_from, valid_to').eq('model_id', id).order('valid_from', { ascending: false }).then(unwrap),
-      supabase.from('vehicles').select('id, plate_number, color, year, status, mileage_km, notes, city, owner_id').eq('model_id', id).order('plate_number').then(unwrap),
+      supabase
+        .from('vehicles')
+        .select(
+          'id, plate_number, color, year, status, mileage_km, notes, city, owner_id, drive_mode, driver:driver_vehicles(driver_id, d:drivers(profile:profiles!drivers_profile_id_fkey(full_name)))',
+        )
+        .eq('model_id', id)
+        .order('plate_number')
+        .then(unwrap),
       supabase.from('ride_zones').select('city').then(unwrap),
     ]);
     return {
       model: model as Model | null,
       photos: photos as Photo[],
       rates: rates as Rate[],
-      vehicles: vehicles as Vehicle[],
+      vehicles: (vehicles as unknown as VehicleRow[]).map(({ driver, ...v }) => ({
+        ...v,
+        driver_id: linkOf(driver)?.driver_id ?? null,
+        driver_name: linkOf(driver)?.d?.profile?.full_name ?? null,
+      })) as Vehicle[],
       // Cities known from the ride zones, plus the ones already used by plates
-      cities: [...new Set([...(zones as { city: string }[]).map((z) => z.city), ...(vehicles as Vehicle[]).map((v) => v.city)])].sort(),
+      cities: [...new Set([...(zones as { city: string }[]).map((z) => z.city), ...(vehicles as { city: string }[]).map((v) => v.city)])].sort(),
       now: Date.now(), // "now" for current prices, taken when the data is fetched
     };
   }, [id]);
@@ -111,7 +130,7 @@ function VehicleEditor() {
           <Photos modelId={model.id} photos={data.photos} onChanged={reload} />
           <Grid min={360}>
             <Rates modelId={model.id} rates={data.rates} now={data.now} onChanged={reload} />
-            <Fleet modelId={model.id} vehicles={data.vehicles} cities={data.cities} onChanged={reload} />
+            <Fleet modelId={model.id} vehicles={data.vehicles} cities={data.cities} onChanged={reload} focusId={focusVehicle} />
           </Grid>
         </>
       )}
@@ -422,10 +441,25 @@ function Rates({ modelId, rates, now, onChanged }: { modelId: string; rates: Rat
 // ---------------------------------------------------------------------------
 // Physical vehicles (one plate = one row)
 
-function Fleet({ modelId, vehicles, cities, onChanged }: { modelId: string; vehicles: Vehicle[]; cities: string[]; onChanged: () => void }) {
+function Fleet({
+  modelId,
+  vehicles,
+  cities,
+  onChanged,
+  focusId,
+}: {
+  modelId: string;
+  vehicles: Vehicle[];
+  cities: string[];
+  onChanged: () => void;
+  focusId?: string; // plate to open right away (link from a driver's page)
+}) {
   const { profile } = useAuth();
   const confirm = useConfirm();
-  const [form, setForm] = useState<Partial<Vehicle> & { open: boolean }>({ open: false });
+  const [form, setForm] = useState<Partial<Vehicle> & { open: boolean }>(() => {
+    const v = focusId ? vehicles.find((x) => x.id === focusId) : undefined;
+    return v ? { ...v, open: true } : { open: false };
+  });
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -482,6 +516,11 @@ function Fleet({ modelId, vehicles, cities, onChanged }: { modelId: string; vehi
             </Text>
           </View>
           {v.owner_id && <Badge label="Partenaire" tone="info" />}
+          {v.driver_name ? (
+            <Badge label={`Chauffeur : ${v.driver_name}`} tone="neutral" />
+          ) : v.status === 'available' && !(v.owner_id && v.drive_mode !== 'zoko') ? (
+            <Badge label="Sans chauffeur" tone="warning" />
+          ) : null}
           <Badge label={VEHICLE_STATUS[v.status].label} tone={VEHICLE_STATUS[v.status].tone} />
           {can(profile?.role, 'delete') && (
             <Pressable onPress={() => remove(v)} hitSlop={8} accessibilityLabel="Supprimer">
@@ -503,6 +542,7 @@ function Fleet({ modelId, vehicles, cities, onChanged }: { modelId: string; vehi
           </>
         }
       >
+        {form.id && <LinkedDriver vehicle={form} onOpen={() => setForm({ open: false })} />}
         <FieldRow>
           <TextField label="Plaque" placeholder="CG-123-AB" autoCapitalize="characters" value={form.plate_number ?? ''} onChangeText={(t) => setForm({ ...form, plate_number: t })} />
           <TextField label="Couleur" value={form.color ?? ''} onChangeText={(t) => setForm({ ...form, color: t })} />
@@ -534,6 +574,47 @@ function Fleet({ modelId, vehicles, cities, onChanged }: { modelId: string; vehi
         <FormError message={err} />
       </Sheet>
     </Card>
+  );
+}
+
+// Who drives this plate (1 chauffeur = 1 véhicule), with a link to the driver's page
+function LinkedDriver({ vehicle: v, onOpen }: { vehicle: Partial<Vehicle>; onOpen: () => void }) {
+  const go = (href: string) => {
+    onOpen();
+    router.push(href as Href);
+  };
+  let body;
+  if (v.driver_id) {
+    body = (
+      <>
+        <View style={ui.flex1}>
+          <Text style={ui.small}>Chauffeur lié</Text>
+          <Text style={ui.strong}>{v.driver_name ?? '—'}</Text>
+        </View>
+        <Button safe title="Voir le chauffeur" small variant="outline" icon="person-outline" onPress={() => go(`/admin/drivers/${v.driver_id}`)} />
+      </>
+    );
+  } else if (v.owner_id && v.drive_mode !== 'zoko') {
+    body = (
+      <View style={ui.flex1}>
+        <Text style={ui.small}>Chauffeur lié</Text>
+        <Text style={ui.strong}>Conduit par son propriétaire (partenaire)</Text>
+      </View>
+    );
+  } else {
+    body = (
+      <>
+        <View style={ui.flex1}>
+          <Text style={ui.small}>Chauffeur lié</Text>
+          <Text style={ui.strong}>Aucun chauffeur</Text>
+          <Text style={ui.small}>Attribuez-le depuis la fiche d’un chauffeur, ou rendez-le inactif (État : Hors service).</Text>
+        </View>
+        <Button safe title="Chauffeurs" small variant="outline" icon="people-outline" onPress={() => go('/admin/drivers')} />
+      </>
+    );
+  }
+  return (
+    <View style={[ui.row, { padding: 12, borderRadius: 12, backgroundColor: v.driver_id ? '#EEF6FC' : '#FEF3E2' }]}>{body}</View>
   );
 }
 

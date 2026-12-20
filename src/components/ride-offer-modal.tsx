@@ -88,6 +88,12 @@ export function RideOfferModal() {
               <Text style={[driverText.body, styles.flex1]}>{offer.dropoff_address}</Text>
             </View>
           ) : null}
+          {offer.client_notes ? (
+            <View style={styles.line}>
+              <Ionicons name="chatbox-ellipses-outline" size={16} color={DriverColors.warning} />
+              <Text style={[driverText.body, styles.flex1]}>« {offer.client_notes} »</Text>
+            </View>
+          ) : null}
           <Text style={driverText.muted}>
             {offer.client_first_name} · {offer.model_name}
             {offer.plate_number ? ` · ${offer.plate_number}` : ''} · environ {offer.ride_minutes} min

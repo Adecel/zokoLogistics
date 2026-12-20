@@ -1,5 +1,6 @@
 import { router, type Href } from 'expo-router';
 import { Text, View } from 'react-native';
+import { PairingIssuesCard } from '../../../components/admin/fleet-pairing';
 import { Badge, Card, Empty, Grid, ListRow, Page, Stat, ui } from '../../../components/admin/ui';
 import { LoadError, Loading } from '../../../components/load-state';
 import {
@@ -57,6 +58,7 @@ export default function DashboardHome() {
   const seePayments = can(role, 'payments');
   const seeSupport = can(role, 'support');
   const seeTeamChat = can(role, 'team_chat');
+  const seeFleet = can(role, 'drivers') || can(role, 'fleet');
   // Messages received while away, kept up to date live
   const support = useSupportUnread(seeSupport);
   const { unread: teamUnread } = useTeamChatUnread(seeTeamChat);
@@ -115,6 +117,7 @@ export default function DashboardHome() {
           )}
         </Grid>
       )}
+      {seeFleet && <PairingIssuesCard hideWhenEmpty />}
       {data && (
         <>
           {(seeReservations || seePayments) && (

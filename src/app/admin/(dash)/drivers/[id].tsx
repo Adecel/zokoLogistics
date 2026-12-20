@@ -21,7 +21,8 @@ import {
   useConfirm,
 } from '../../../../components/admin/ui';
 import { LoadError, Loading } from '../../../../components/load-state';
-import { formatDateTime, RESERVATION_STATUS, type ReservationStatus } from '../../../../lib/admin/labels';
+import { assignVehicle, unassignVehicle } from '../../../../lib/admin/fleet';
+import { formatDateTime, RESERVATION_STATUS, VEHICLE_STATUS, type ReservationStatus, type VehicleStatus } from '../../../../lib/admin/labels';
 import { can } from '../../../../lib/admin/roles';
 import { pickImage, uploadPublicImage } from '../../../../lib/admin/upload';
 import { errorMessage, unwrap, useLoad } from '../../../../lib/admin/use-load';
@@ -83,7 +84,7 @@ function DriverEditor() {
     >
       <DriverForm key={driver?.profile_id ?? 'new'} driver={driver} onSaved={(newId) => (isNew ? router.replace(`/admin/drivers/${newId}`) : reload())} />
       {driver && <AppAccess key={`access-${driver.profile_id}`} driver={driver} onSaved={reload} />}
-      {driver && !driver.partner_id && <DriverVehicles driverId={driver.profile_id} />}
+      {driver && !driver.partner_id && <DriverVehicles driverId={driver.profile_id} driverName={driver.profile?.full_name ?? 'Ce chauffeur'} />}
       {driver && (
         <Grid min={340}>
           <Card title={`Locations à venir (${upcoming.length})`}>
@@ -150,80 +151,137 @@ function AppAccess({ driver, onSaved }: { driver: DriverRow; onSaved: () => void
 
 type FleetVehicle = {
   id: string;
+  model_id: string;
   plate_number: string;
   color: string | null;
   city: string;
+  status: VehicleStatus;
   owner_id: string | null;
   model: { brand: string; name: string } | null;
+  driver: { driver_id: string; name: string | null }[];
 };
 
-// Vehicles this driver may drive: Zoko only assigns them on these (several per driver)
-function DriverVehicles({ driverId }: { driverId: string }) {
+type FleetVehicleRow = Omit<FleetVehicle, 'driver'> & {
+  // array, or one object when the API sees the 1:1 link
+  driver: DriverLink[] | DriverLink | null;
+};
+type DriverLink = { driver_id: string; d: { profile: { full_name: string } | null } | null };
+const asList = <T,>(x: T[] | T | null | undefined): T[] => (Array.isArray(x) ? x : x ? [x] : []);
+
+const vehicleName = (v: FleetVehicle) => `${v.model ? `${v.model.brand} ${v.model.name} · ` : ''}${v.plate_number}`;
+
+// 1 chauffeur = 1 véhicule: the manager assigns this driver's vehicle.
+// Choosing a vehicle already driven by someone else leaves that driver without one.
+function DriverVehicles({ driverId, driverName }: { driverId: string; driverName: string }) {
+  const confirm = useConfirm();
   const { data, error, loading, reload } = useLoad(async () => {
-    const [vehicles, allowed] = await Promise.all([
-      supabase
-        .from('vehicles')
-        .select('id, plate_number, color, city, owner_id, model:vehicle_models(brand, name)')
-        .neq('drive_mode', 'owner') // partner drives it himself
-        .order('plate_number')
-        .then(unwrap),
-      supabase.from('driver_vehicles').select('vehicle_id').eq('driver_id', driverId).then(unwrap),
-    ]);
-    return {
-      vehicles: vehicles as unknown as FleetVehicle[],
-      allowed: new Set((allowed as { vehicle_id: string }[]).map((a) => a.vehicle_id)),
-    };
+    const vehicles = await supabase
+      .from('vehicles')
+      .select(
+        'id, model_id, plate_number, color, city, status, owner_id, model:vehicle_models(brand, name), driver:driver_vehicles(driver_id, d:drivers(profile:profiles!drivers_profile_id_fkey(full_name)))',
+      )
+      .neq('drive_mode', 'owner') // partner drives it himself
+      .order('plate_number')
+      .then(unwrap);
+    return (vehicles as unknown as FleetVehicleRow[]).map((v) => ({
+      ...v,
+      driver: asList(v.driver).map((x) => ({ driver_id: x.driver_id, name: x.d?.profile?.full_name ?? null })),
+    })) as FleetVehicle[];
   }, [driverId]);
+  const [choosing, setChoosing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  async function setAllowed(ids: string[], on: boolean) {
-    if (ids.length === 0) return;
+  const vehicles = data ?? [];
+  const mine = vehicles.find((v) => v.driver.some((d) => d.driver_id === driverId)) ?? null;
+  const choices = vehicles.filter((v) => v.id !== mine?.id && v.status !== 'out_of_service');
+
+  async function act(action: () => Promise<void>) {
     setBusy(true);
     setErr(null);
-    const { error } = on
-      ? await supabase.from('driver_vehicles').upsert(ids.map((vehicle_id) => ({ driver_id: driverId, vehicle_id })), { ignoreDuplicates: true })
-      : await supabase.from('driver_vehicles').delete().eq('driver_id', driverId).in('vehicle_id', ids);
-    setBusy(false);
-    if (error) setErr(errorMessage(error, 'Modification non enregistrée.'));
-    reload();
+    try {
+      await action();
+      setChoosing(false);
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+      reload();
+    }
   }
 
-  const vehicles = data?.vehicles ?? [];
-  const allowed = data?.allowed ?? new Set<string>();
-  const count = vehicles.filter((v) => allowed.has(v.id)).length;
+  async function choose(v: FleetVehicle) {
+    const other = v.driver[0];
+    if (other) {
+      const ok = await confirm({
+        title: 'Changer le chauffeur de ce véhicule ?',
+        message: `${vehicleName(v)} est conduit par ${other.name ?? 'un autre chauffeur'}. Il sera attribué à ${driverName}, et ${other.name ?? 'l’autre chauffeur'} se retrouvera sans véhicule.`,
+        confirmLabel: 'Attribuer',
+      });
+      if (ok === null) return;
+    }
+    act(() => assignVehicle(driverId, v.id));
+  }
+
+  async function remove() {
+    const ok = await confirm({
+      title: 'Retirer le véhicule ?',
+      message: `${driverName} n’aura plus de véhicule : il ne recevra plus de courses.`,
+      confirmLabel: 'Retirer',
+      danger: true,
+    });
+    if (ok !== null) act(() => unassignVehicle(driverId));
+  }
 
   return (
     <Card
-      title={`Véhicules qu’il peut conduire (${count}/${vehicles.length})`}
+      title="Véhicule attribué"
       actions={
-        vehicles.length > 0 ? (
+        data && !choosing ? (
           <View style={ui.row}>
-            <Button title="Tous" small variant="outline" onPress={() => setAllowed(vehicles.filter((v) => !allowed.has(v.id)).map((v) => v.id), true)} disabled={busy} />
-            <Button title="Aucun" small variant="ghost" onPress={() => setAllowed([...allowed], false)} disabled={busy} />
+            <Button title={mine ? 'Changer' : 'Attribuer un véhicule'} small icon="car-outline" onPress={() => setChoosing(true)} disabled={busy} />
+            {mine && <Button title="Retirer" small variant="ghost" onPress={remove} disabled={busy} />}
           </View>
         ) : undefined
       }
     >
-      <Text style={ui.muted}>
-        Quand le client ne choisit pas de chauffeur, Zoko attribue automatiquement le prochain chauffeur libre habilité sur le véhicule. Seuls
-        ces véhicules lui seront attribués ou proposés.
-      </Text>
-      {loading && <Loading />}
+      <Text style={ui.muted}>Un chauffeur conduit un seul véhicule, et un véhicule n’a qu’un chauffeur. Zoko ne lui propose que des courses avec ce véhicule.</Text>
+      {loading && !data && <Loading />}
       {error && <LoadError message={error} onRetry={reload} />}
-      {data && vehicles.length === 0 && <Empty icon="car-outline" text="Aucun véhicule dans la flotte." />}
-      {data && count === 0 && vehicles.length > 0 && (
-        <Notice tone="warning" text="Aucun véhicule coché : ce chauffeur ne recevra aucune course automatiquement." />
+      {data && !mine && <Notice tone="warning" text="Aucun véhicule attribué : ce chauffeur ne reçoit aucune course." />}
+      {mine && (
+        <ListRow onPress={() => router.push(`/admin/vehicles/${mine.model_id}?vehicle=${mine.id}`)}>
+          <View style={ui.flex1}>
+            <Text style={ui.strong}>{vehicleName(mine)}</Text>
+            <Text style={ui.small}>{[mine.color, mine.city, mine.owner_id ? 'véhicule partenaire' : null].filter(Boolean).join(' · ')}</Text>
+          </View>
+          <Badge label={VEHICLE_STATUS[mine.status].label} tone={VEHICLE_STATUS[mine.status].tone} />
+          <Button safe title="Voir le véhicule" small variant="outline" icon="car-outline" onPress={() => router.push(`/admin/vehicles/${mine.model_id}?vehicle=${mine.id}`)} />
+        </ListRow>
       )}
-      {vehicles.map((v) => (
-        <Toggle
-          key={v.id}
-          label={`${v.model ? `${v.model.brand} ${v.model.name} · ` : ''}${v.plate_number}`}
-          hint={[v.color, v.city, v.owner_id ? 'véhicule partenaire' : null].filter(Boolean).join(' · ')}
-          value={allowed.has(v.id)}
-          onChange={(on) => setAllowed([v.id], on)}
-        />
-      ))}
+
+      {choosing && (
+        <>
+          <View style={ui.between}>
+            <Text style={ui.strong}>Choisir le véhicule</Text>
+            <Button title="Fermer" small variant="ghost" safe onPress={() => setChoosing(false)} />
+          </View>
+          {choices.length === 0 && <Empty icon="car-outline" text="Aucun autre véhicule actif dans la flotte." />}
+          {choices.map((v) => {
+            const other = v.driver[0];
+            return (
+              <ListRow key={v.id} onPress={busy ? undefined : () => choose(v)}>
+                <View style={ui.flex1}>
+                  <Text style={ui.strong}>{vehicleName(v)}</Text>
+                  <Text style={ui.small}>{[v.color, v.city, v.owner_id ? 'véhicule partenaire' : null].filter(Boolean).join(' · ')}</Text>
+                </View>
+                {v.status !== 'available' && <Badge label={VEHICLE_STATUS[v.status].label} tone={VEHICLE_STATUS[v.status].tone} />}
+                <Badge label={other ? `Conduit par ${other.name ?? '—'}` : 'Sans chauffeur'} tone={other ? 'neutral' : 'success'} />
+              </ListRow>
+            );
+          })}
+        </>
+      )}
       <FormError message={err} />
     </Card>
   );
