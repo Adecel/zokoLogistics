@@ -14,6 +14,7 @@ export type DriverPosition = {
   landmark_at: string | null;
   zone_name: string | null;
   place_name: string | null;
+  accepting_rides: boolean; // « En ligne » switch: receives immediate rides
 };
 
 export type GpsState = 'pending' | 'on' | 'off';
@@ -37,9 +38,15 @@ export async function reportPosition(p: { lat: number; lng: number } | { zoneId:
   if (error) throw new Error(error.code === 'P0001' ? error.message : 'Envoi impossible. Vérifiez votre connexion.');
 }
 
+// « En ligne / Hors ligne »: only online drivers (app open + switch on) are offered rides
+export async function setOnline(online: boolean) {
+  const { error } = await supabase.rpc('driver_set_online', { p_online: online });
+  if (error) throw new Error(error.code === 'P0001' ? error.message : 'Changement impossible. Vérifiez votre connexion.');
+}
+
 // Is a landmark report due? (only when the manager asks for them)
 export function landmarkDue(pos: DriverPosition | null, now = Date.now()) {
-  if (!pos?.reports_enabled) return false;
+  if (!pos?.reports_enabled || !pos.accepting_rides) return false;
   if (!pos.landmark_at) return true;
   return now - Date.parse(pos.landmark_at) >= pos.report_minutes * 60_000;
 }
@@ -51,6 +58,7 @@ type Ctx = {
   openPrompt: () => void;
   closePrompt: (reported: boolean) => void;
   reload: () => Promise<void>;
+  toggleOnline: (online: boolean) => Promise<void>;
 };
 
 const PositionContext = createContext<Ctx | null>(null);
@@ -130,6 +138,10 @@ export function DriverPositionProvider({ children }: { children: ReactNode }) {
       if (reported) reload();
     },
     reload,
+    toggleOnline: async (online) => {
+      await setOnline(online);
+      await reload();
+    },
   };
 
   return <PositionContext.Provider value={value}>{children}</PositionContext.Provider>;

@@ -16,7 +16,7 @@ import { sinceLabel, trackingUrl, useTracking } from '../../lib/tracking';
 import { cashEnabled, isNightAt, useSettings, type Settings } from '../../lib/settings';
 import { NightNotice } from '../../components/night-notice';
 import { supabase } from '../../lib/supabase';
-import { fetchCancelPenaltyPreview } from '../../lib/rides';
+import { fetchCancelPenaltyPreview, fetchRideSearch } from '../../lib/rides';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -100,8 +100,17 @@ export default function ReservationStatusScreen() {
       setError('Réservation introuvable.');
       return;
     }
+    const reservation = res.data as unknown as Reservation;
+    // Ride still looking for a driver (Uber style): show the search screen
+    if (reservation.kind === 'ride' && reservation.status === 'pending' && !reservation.driver_name && !reservation.driven_by_owner) {
+      const search = await fetchRideSearch(id).catch(() => null);
+      if (search?.dispatch_status === 'searching') {
+        router.replace({ pathname: '/ride/[id]', params: { id } });
+        return;
+      }
+    }
     setError(null);
-    setData({ reservation: res.data as unknown as Reservation, payments: (pay.data ?? []) as Payment[] });
+    setData({ reservation, payments: (pay.data ?? []) as Payment[] });
   }, [id]);
 
   // Fresh status every time the screen is shown (e.g. after an agent confirmed it)

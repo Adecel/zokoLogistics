@@ -108,6 +108,7 @@ export type RideOffer = RideQuote & {
   driver_lat: number | null; // recent GPS position of the proposed vehicle
   driver_lng: number | null;
   driver_place: string | null; // landmark the driver reported
+  has_driver: boolean; // an online driver can take it now
 };
 
 export async function fetchRideOffer(
@@ -123,6 +124,23 @@ export async function fetchRideOffer(
   });
   if (error) throw new Error('Impossible de calculer le prix. Vérifiez votre connexion.');
   return data as RideOffer[];
+}
+
+// Uber-style search after ordering: the ride is offered to one driver at a
+// time (closest first); the client is told when one accepts.
+export type RideSearch = {
+  dispatch_status: 'searching' | 'assigned' | 'no_driver' | 'stopped' | null;
+  status: 'pending' | 'confirmed' | 'in_progress' | 'completed' | 'cancelled' | 'rejected' | 'no_show';
+  drivers_contacted: number;
+  started_at: string | null;
+  search_seconds: number;
+  cancellation_reason: string | null;
+};
+
+export async function fetchRideSearch(reservationId: string): Promise<RideSearch | null> {
+  const { data, error } = await supabase.rpc('ride_search_status', { p_reservation_id: reservationId });
+  if (error) throw new Error('Connexion perdue. Nouvelle tentative…');
+  return (data as RideSearch[] | null)?.[0] ?? null;
 }
 
 // Late-cancellation penalties waiting for my next ride (added to its price as a charge)

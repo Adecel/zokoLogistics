@@ -26,7 +26,7 @@ const GROUPS: { title: string; keys: string[] }[] = [
     title: 'Règles de réservation',
     keys: ['min_days_ahead', 'max_days_ahead', 'booking_hours', 'included_fuel_liters', 'free_cancel_until_days_before', 'same_day_cancel_refund_pct', 'booking_conditions'],
   },
-  { title: 'Courses immédiates', keys: ['rides_enabled', 'ride_pickup_minutes', 'ride_late_cancel_penalty', 'ride_late_cancel_minutes', 'ride_max_pickup_minutes', 'driver_position_reports_enabled', 'driver_position_report_minutes'] },
+  { title: 'Courses immédiates', keys: ['rides_enabled', 'ride_pickup_minutes', 'ride_late_cancel_penalty', 'ride_late_cancel_minutes', 'ride_max_pickup_minutes', 'ride_offer_seconds', 'ride_search_minutes', 'driver_position_reports_enabled', 'driver_position_report_minutes'] },
   { title: 'Service de nuit', keys: ['night_hours', 'night_notice'] },
   { title: 'Zoko Partenaire', keys: ['partners_enabled', 'partner_share_pct_owner_drives', 'partner_share_pct_zoko_drives', 'partner_fee_note'] },
   { title: 'Paiement', keys: ['payment_methods', 'payment_note'] },

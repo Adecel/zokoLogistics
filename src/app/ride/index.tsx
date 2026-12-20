@@ -147,12 +147,11 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
 
   const current = quote && quote.key === routeKey ? quote : null;
   const options = current?.items ?? [];
-  // The proposal: rows come closest first, the first free one is the vehicle
-  const chosen = options.find((o) => o.available_count > 0);
+  // The proposal: rows come closest first; only a vehicle an online driver can take now
+  const chosen = options.find((o) => o.available_count > 0 && o.has_driver);
   const chosenModel = chosen ? vehicles?.find((x) => x.id === chosen.model_id) : undefined;
   // Closest free vehicle known to be too far: no ride (rows come closest first)
   const tooFar = !!chosen && chosen.eta_minutes != null && chosen.eta_minutes > settings.ride_max_pickup_minutes;
-  const noDriver = options.length > 0 && options[0].drivers_free === 0;
   const estimated = options.length > 0 && options.every((o) => o.is_estimate);
 
   function changeCity(c: string) {
@@ -173,7 +172,7 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
     const digits = phoneDigits(phone);
     if (!digits) next.phone = 'Numéro invalide (ex. 06 123 45 67)';
     // No price for this route: the card already says so, no second message
-    if (from && to && !chosen && options.length > 0) next.vehicle = 'Aucun véhicule libre pour le moment. Réessayez dans quelques minutes.';
+    if (from && to && !chosen && options.length > 0) next.vehicle = 'Aucun chauffeur disponible près de vous pour le moment. Réessayez dans quelques minutes.';
     setErrors(next);
     if (Object.keys(next).length > 0 || !from || !to || !chosen || tooFar || !digits) return;
 
@@ -205,7 +204,8 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
       setQuoteVersion((v) => v + 1); // availability may have changed
       return;
     }
-    router.replace({ pathname: '/reservation/[id]', params: { id: (data as { id: string }).id } });
+    // Uber style: the ride is offered to the closest drivers; the next screen waits for one to accept
+    router.replace({ pathname: '/ride/[id]', params: { id: (data as { id: string }).id } });
   }
 
   return (
@@ -271,9 +271,14 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
               </Text>
             </View>
           )}
-          {noDriver && <Text style={styles.warning}>Tous nos chauffeurs sont occupés : l’attente peut être plus longue.</Text>}
           {current?.items && options.length > 0 && !chosen && (
-            <Text style={styles.warning}>Aucun véhicule libre pour le moment. Réessayez dans quelques minutes.</Text>
+            <View style={styles.farBox}>
+              <Ionicons name="car-outline" size={22} color={Colors.warning} />
+              <View style={styles.flex1}>
+                <Text style={styles.farTitle}>Pas de chauffeur disponible près de vous</Text>
+                <Text style={styles.muted}>Aucun chauffeur n’est en ligne près de vous pour le moment. Réessayez dans quelques minutes.</Text>
+              </View>
+            </View>
           )}
           {chosen && tooFar && (
             <View style={styles.farBox}>
@@ -369,9 +374,9 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
           {chosen && !tooFar ? `${chosen.is_estimate ? '≈ ' : ''}${formatPrice(chosen.price + penalty.total, settings.currency_label)}` : '—'}
         </Text>
       </View>
-      <ZokoButton title="Commander la course" onPress={submit} loading={submitting} disabled={tooFar} />
+      <ZokoButton title="Commander la course" onPress={submit} loading={submitting} disabled={tooFar || (!!current?.items && options.length > 0 && !chosen)} />
       <Text style={styles.hint}>
-        Courses 24 h/24, 7 j/7. Zoko vous attribue le véhicule libre le plus proche et un chauffeur ; vous recevez une notification.
+        Courses 24 h/24, 7 j/7. Votre demande est envoyée aux chauffeurs les plus proches ; vous êtes prévenu dès que l’un d’eux accepte.
       </Text>
     </ScrollView>
   );
