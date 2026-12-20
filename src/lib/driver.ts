@@ -73,7 +73,17 @@ async function call(fn: string, args: Record<string, unknown>) {
 }
 
 export const acceptTrip = (id: string) => call('driver_accept_trip', { p_reservation_id: id });
-export const releaseTrip = (id: string) => call('driver_release_trip', { p_reservation_id: id });
+// Refuse / give back a trip (before leaving): Zoko picks another driver right away.
+// 'searching': ride offered again to the closest drivers · 'reassigned': another
+// driver was assigned · 'open': nobody free, the team takes over
+export type ReleaseResult = 'searching' | 'reassigned' | 'open';
+export async function releaseTrip(id: string, reason?: string): Promise<ReleaseResult> {
+  const { data, error } = await supabase.rpc('driver_release_trip', { p_reservation_id: id, p_reason: reason ?? null });
+  if (error) throw new Error(error.code === 'P0001' ? error.message : 'Action impossible. Vérifiez votre connexion.');
+  return data as ReleaseResult;
+}
+
+export const REFUSE_REASONS = ['Trop loin', 'Véhicule indisponible', 'Empêchement personnel', 'Autre'];
 export type TripStep = 'en_route' | 'arrived' | 'start' | 'finish' | 'ask_confirmation';
 export const tripStep = (id: string, step: TripStep) => call('driver_trip_step', { p_reservation_id: id, p_step: step });
 

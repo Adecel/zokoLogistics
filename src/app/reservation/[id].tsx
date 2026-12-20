@@ -102,7 +102,7 @@ export default function ReservationStatusScreen() {
     }
     const reservation = res.data as unknown as Reservation;
     // Ride still looking for a driver (Uber style): show the search screen
-    if (reservation.kind === 'ride' && reservation.status === 'pending' && !reservation.driver_name && !reservation.driven_by_owner) {
+    if (reservation.kind === 'ride' && ['pending', 'confirmed'].includes(reservation.status) && !reservation.driver_name && !reservation.driven_by_owner) {
       const search = await fetchRideSearch(id).catch(() => null);
       if (search?.dispatch_status === 'searching') {
         router.replace({ pathname: '/ride/[id]', params: { id } });

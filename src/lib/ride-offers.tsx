@@ -22,6 +22,7 @@ export type RideOfferForDriver = {
   expires_at: string;
   seconds_left: number;
   client_first_name: string;
+  client_notes: string | null;
 };
 
 const POLL_MS = 4000;

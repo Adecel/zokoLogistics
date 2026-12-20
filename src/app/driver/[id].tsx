@@ -16,6 +16,7 @@ import {
   fetchDriverTrips,
   fetchManagerContact,
   isApproved,
+  REFUSE_REASONS,
   releaseTrip,
   STAGE_LABELS,
   tripStage,
@@ -126,6 +127,8 @@ function TripView({
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const [refusing, setRefusing] = useState(false);
+  const [reason, setReason] = useState<string | null>(null);
   const lastSent = useRef(0);
 
   useEffect(() => {
@@ -397,14 +400,46 @@ function TripView({
         </DriverCard>
       )}
 
-      {/* Give the trip back (before leaving) */}
-      {(stage === 'to_accept' || stage === 'accepted') && (
+      {/* Refuse / give the trip back (before leaving): Zoko picks another driver */}
+      {(stage === 'to_accept' || stage === 'accepted') && !refusing && (
         <DriverButton
-          title="Je ne peux pas assurer cette course"
+          title={stage === 'to_accept' ? 'Refuser cette course' : 'Je ne peux plus assurer cette course'}
           variant="ghost"
-          loading={busy === 'release'}
-          onPress={async () => (await run('release', () => releaseTrip(t.id))) && router.replace('/driver')}
+          onPress={() => setRefusing(true)}
         />
+      )}
+      {(stage === 'to_accept' || stage === 'accepted') && refusing && (
+        <DriverCard>
+          <Text style={driverText.title}>{stage === 'to_accept' ? 'Refuser cette course ?' : 'Rendre cette course ?'}</Text>
+          <Text style={driverText.muted}>
+            {t.kind === 'ride'
+              ? 'Elle sera proposée tout de suite aux autres chauffeurs proches. Vous ne la recevrez plus.'
+              : 'Zoko l’attribue tout de suite à un autre chauffeur libre. Vous ne la recevrez plus.'}
+          </Text>
+          <View style={styles.reasons}>
+            {REFUSE_REASONS.map((r) => (
+              <Pressable
+                key={r}
+                onPress={() => setReason(reason === r ? null : r)}
+                style={[styles.reason, reason === r && styles.reasonOn]}
+                accessibilityState={{ selected: reason === r }}
+              >
+                <Text style={[styles.reasonText, reason === r && styles.reasonTextOn]}>{r}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <DriverButton
+            title="Confirmer le refus"
+            icon="close-circle-outline"
+            loading={busy === 'release'}
+            onPress={async () =>
+              (await run('release', async () => {
+                await releaseTrip(t.id, reason ?? undefined);
+              })) && router.replace('/driver')
+            }
+          />
+          <DriverButton title="Garder la course" variant="ghost" disabled={busy === 'release'} onPress={() => setRefusing(false)} />
+        </DriverCard>
       )}
     </ScrollView>
   );
@@ -423,6 +458,11 @@ function Info({ icon, label, value }: { icon: IconName; label: string; value: st
 }
 
 const styles = StyleSheet.create({
+  reasons: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
+  reason: { paddingHorizontal: Spacing.md, paddingVertical: 8, borderRadius: Radius.pill, borderWidth: 1, borderColor: DriverColors.cardBorder },
+  reasonOn: { borderColor: DriverColors.accent, backgroundColor: DriverColors.accentBg },
+  reasonText: { fontFamily: Fonts.medium, fontSize: 13, color: DriverColors.muted },
+  reasonTextOn: { color: DriverColors.accent },
   flex: { flex: 1, backgroundColor: DriverColors.bg },
   flex1: { flex: 1 },
   inner: { width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: Spacing.lg },

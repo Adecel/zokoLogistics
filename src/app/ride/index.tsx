@@ -12,7 +12,7 @@ import { ZokoButton } from '../../components/zoko-button';
 import { ZokoInput } from '../../components/zoko-input';
 import { PlacePicker } from '../../components/place-picker';
 import { ZonePicker } from '../../components/zone-picker';
-import { LiveMap } from '../../components/live-map';
+import { NearbyDrivers } from '../../components/nearby-drivers';
 import { formatPrice } from '../../constants/vehicles';
 import { Colors, Fonts, Radius, Spacing } from '../../constants/zoko';
 import { useAuth } from '../../lib/auth';
@@ -22,12 +22,14 @@ import {
   fetchMyPendingPenalties,
   citiesOf,
   EMPTY_PLACE,
+  fetchNearbyDrivers,
   fetchRideOffer,
   placeAddress,
   requestRideEstimate,
   useRidePlaces,
   useRideZones,
   type PlaceChoice,
+  type NearbyDriver,
   type RideOffer,
 } from '../../lib/rides';
 import { useClientLocation } from '../../lib/location';
@@ -153,6 +155,24 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
   // Closest free vehicle known to be too far: no ride (rows come closest first)
   const tooFar = !!chosen && chosen.eta_minutes != null && chosen.eta_minutes > settings.ride_max_pickup_minutes;
   const estimated = options.length > 0 && options.every((o) => o.is_estimate);
+  // Trip fully described: pickup place and phone (destination and remark are optional)
+  const detailsReady = !!from && !!to && !!placeAddress(pickup, fromPlaces) && !!phoneDigits(phone);
+
+  // Every available driver nearby for the proposed vehicle, closest first, with arrival time
+  const chosenModelId = chosen && !tooFar ? chosen.model_id : null;
+  const chosenMinutes = chosen?.ride_minutes ?? 60;
+  const nearbyKey = chosenModelId && from && detailsReady ? `${routeKey}|${chosenModelId}` : null;
+  const [nearby, setNearby] = useState<{ key: string; items: NearbyDriver[] } | null>(null);
+  useEffect(() => {
+    if (!nearbyKey || !chosenModelId || !from) return;
+    let active = true;
+    const at = lat != null && lng != null ? { latitude: lat, longitude: lng } : null;
+    fetchNearbyDrivers(chosenModelId, from, at, chosenMinutes).then((items) => active && setNearby({ key: nearbyKey, items }));
+    return () => {
+      active = false;
+    };
+  }, [nearbyKey, chosenModelId, chosenMinutes, from, lat, lng]);
+  const nearbyDrivers = nearby && nearby.key === nearbyKey ? nearby.items : [];
 
   function changeCity(c: string) {
     setCity(c);
@@ -246,7 +266,48 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
         />
       </View>
 
-      {from && to && (
+
+      <View style={styles.card}>
+        <PlacePicker
+          label="Où le chauffeur vous prend-il ?"
+          icon="location-outline"
+          zoneName={fromZone?.name ?? null}
+          places={fromPlaces}
+          value={pickup}
+          onChange={setPickup}
+          required
+          error={errors.pickup}
+        />
+        <PlacePicker
+          label="Destination précise (facultatif)"
+          icon="navigate-outline"
+          zoneName={toZone?.name ?? null}
+          places={toPlaces}
+          value={dropoff}
+          onChange={setDropoff}
+        />
+        <ZokoInput
+          label="Téléphone"
+          icon="call-outline"
+          keyboardType="phone-pad"
+          placeholder="06 123 45 67"
+          value={phone}
+          onChangeText={setPhoneInput}
+          error={errors.phone}
+        />
+        <ZokoInput label="Remarque (facultatif)" icon="chatbox-outline" placeholder="Bagages, nombre de passagers…" value={notes} onChangeText={setNotes} />
+      </View>
+
+      {/* Vehicles and drivers only once the trip is fully described (the driver sees it all before accepting) */}
+      {from && to && !detailsReady && (
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Votre véhicule</Text>
+          <Text style={styles.muted}>
+            Indiquez où le chauffeur vous prend et votre téléphone : nous vous montrons ensuite les chauffeurs disponibles près de vous.
+          </Text>
+        </View>
+      )}
+      {detailsReady && (
         <View style={styles.card}>
           <View style={styles.rowBetween}>
             <Text style={styles.cardTitle}>Votre véhicule</Text>
@@ -312,50 +373,17 @@ function RideForm({ settings, zones }: { settings: Settings; zones: NonNullable<
               </View>
             </View>
           )}
-          {chosen && !tooFar && (
+          {chosen && !tooFar && nearbyDrivers.length > 0 && <NearbyDrivers drivers={nearbyDrivers} me={clientLocation} />}
+          {chosen && !tooFar && nearbyDrivers.length === 0 && (
             <Text style={styles.muted}>
               {chosen.proximity_km != null
-                ? 'Le véhicule libre le plus proche de vous. Zoko vous l’attribue automatiquement à la commande.'
-                : 'Zoko vous attribue automatiquement le prochain véhicule libre.'}
+                ? 'Le véhicule libre le plus proche de vous : votre demande lui est envoyée en premier.'
+                : 'Votre demande est envoyée aux chauffeurs disponibles, le plus proche d’abord.'}
             </Text>
-          )}
-          {chosen && !tooFar && chosen.driver_lat != null && chosen.driver_lng != null && (
-            <LiveMap data={{ position: { lat: chosen.driver_lat, lng: chosen.driver_lng }, trail: [] }} style={styles.map} />
           )}
           {errors.vehicle ? <Text style={styles.error}>{errors.vehicle}</Text> : null}
         </View>
       )}
-
-      <View style={styles.card}>
-        <PlacePicker
-          label="Où le chauffeur vous prend-il ?"
-          icon="location-outline"
-          zoneName={fromZone?.name ?? null}
-          places={fromPlaces}
-          value={pickup}
-          onChange={setPickup}
-          required
-          error={errors.pickup}
-        />
-        <PlacePicker
-          label="Destination précise (facultatif)"
-          icon="navigate-outline"
-          zoneName={toZone?.name ?? null}
-          places={toPlaces}
-          value={dropoff}
-          onChange={setDropoff}
-        />
-        <ZokoInput
-          label="Téléphone"
-          icon="call-outline"
-          keyboardType="phone-pad"
-          placeholder="06 123 45 67"
-          value={phone}
-          onChangeText={setPhoneInput}
-          error={errors.phone}
-        />
-        <ZokoInput label="Remarque (facultatif)" icon="chatbox-outline" placeholder="Bagages, nombre de passagers…" value={notes} onChangeText={setNotes} />
-      </View>
 
       {errors.form ? <Text style={styles.formError}>{errors.form}</Text> : null}
 
@@ -421,7 +449,6 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
   },
   optionSelected: { borderColor: Colors.primary, backgroundColor: '#E3F2FC' },
-  map: { height: 200 },
   farBox: { flexDirection: 'row', gap: Spacing.sm, padding: Spacing.md, borderRadius: Radius.md, backgroundColor: Colors.warningBg },
   farTitle: { fontFamily: Fonts.semibold, fontSize: 14, color: Colors.text },
   optionImage: { width: 72, height: 52 },

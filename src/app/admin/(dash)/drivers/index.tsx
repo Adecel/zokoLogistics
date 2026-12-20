@@ -3,11 +3,16 @@ import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { RequirePermission } from '../../../../components/admin/shell';
+import { PairingIssuesCard } from '../../../../components/admin/fleet-pairing';
 import { Avatar, Badge, Button, Card, Choice, Empty, ListRow, Page, SearchBox, ui } from '../../../../components/admin/ui';
 import { LoadError, Loading } from '../../../../components/load-state';
 import { licenseState, type DriverRow } from '../../../../lib/admin/drivers';
 import { unwrap, useLoad } from '../../../../lib/admin/use-load';
 import { supabase } from '../../../../lib/supabase';
+
+// The driver's vehicle (1 chauffeur = 1 véhicule); array or object depending on how the API sees the link
+type VehicleLink = { vehicles: { plate_number: string } | null };
+const plateOf = (v: VehicleLink[] | VehicleLink | null) => (Array.isArray(v) ? v[0] : v)?.vehicles?.plate_number ?? null;
 
 export default function DriversScreen() {
   return (
@@ -25,8 +30,10 @@ function Drivers() {
       unwrap(
         await supabase
           .from('drivers')
-          .select('profile_id, license_number, license_expires_on, is_available, notes, partner_id, profile:profiles!drivers_profile_id_fkey(full_name, phone, email, avatar_url, is_active)'),
-      ) as unknown as DriverRow[],
+          .select(
+            'profile_id, license_number, license_expires_on, is_available, notes, partner_id, profile:profiles!drivers_profile_id_fkey(full_name, phone, email, avatar_url, is_active), vehicle:driver_vehicles(vehicles(plate_number))',
+          ),
+      ) as unknown as (DriverRow & { vehicle: VehicleLink[] | VehicleLink | null })[],
     [],
   );
 
@@ -59,6 +66,7 @@ function Drivers() {
           onChange={setFilter}
         />
       </Card>
+      <PairingIssuesCard hideWhenEmpty />
       {loading && <Loading />}
       {error && <LoadError message={error} onRetry={reload} />}
       {data && (
@@ -87,6 +95,7 @@ function Drivers() {
                   ) : (
                     <Badge label={!d.profile?.is_active ? 'Compte désactivé' : active ? 'Disponible' : 'Indisponible'} tone={active ? 'success' : 'neutral'} />
                   )}
+                  {!d.partner_id && (plateOf(d.vehicle) ? <Badge label={`Véhicule ${plateOf(d.vehicle)}`} tone="neutral" /> : <Badge label="Sans véhicule" tone="warning" />)}
                   <Badge label={lic.label} tone={lic.tone} />
                 </View>
               </ListRow>
